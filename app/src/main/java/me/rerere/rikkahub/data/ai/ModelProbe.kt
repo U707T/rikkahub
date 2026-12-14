@@ -49,7 +49,7 @@ suspend fun probeModel(
     result.copy(retries = retryCount)
 }
 
-fun modelProbeStream(
+suspend fun modelProbeStream(
     provider: Provider<ProviderSetting>,
     providerSetting: ProviderSetting,
     model: Model,
