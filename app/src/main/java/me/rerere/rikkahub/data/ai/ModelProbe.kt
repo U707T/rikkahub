@@ -30,7 +30,7 @@ data class ModelProbeResult(
  * 每次重试都从新的请求开始计时和累计文本。
  */
 suspend fun probeModel(
-    provider: Provider,
+    provider: Provider<ProviderSetting>,
     providerSetting: ProviderSetting,
     model: Model,
     retryPolicy: RetryPolicy = RetryPolicy.NETWORK,
@@ -50,7 +50,7 @@ suspend fun probeModel(
 }
 
 fun modelProbeStream(
-    provider: Provider,
+    provider: Provider<ProviderSetting>,
     providerSetting: ProviderSetting,
     model: Model,
 ): Flow<StreamChunk> = provider.streamText(
@@ -68,7 +68,7 @@ fun modelProbeStream(
 )
 
 private suspend fun collectProbe(
-    provider: Provider,
+    provider: Provider<ProviderSetting>,
     providerSetting: ProviderSetting,
     model: Model,
 ): ModelProbeResult {
