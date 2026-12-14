@@ -45,3 +45,13 @@ spotless {
         suppressLintsFor { step = "ktlint" }
     }
 }
+
+// 失败的用例把异常和断言信息完整打出来，否则 CI 只剩一行失败用例名，排查还得本地重跑
+subprojects {
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        testLogging {
+            events("failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+    }
+}

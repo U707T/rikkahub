@@ -1294,6 +1294,7 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="setting_provider_page_test_tool_not_called">未调用工具，响应：%s</string>
   <string name="setting_provider_page_probe">模型测活</string>
   <string name="setting_provider_page_probe_desc">测量首字与完整回传时间，失败自动重试</string>
+  <string name="setting_provider_page_probe_empty_response">没有收到任何数据：地址可能有误，或网关返回了错误页</string>
   <string name="setting_provider_page_probe_failed">测活失败</string>
   <string name="setting_provider_page_probe_first_token">首字：%s</string>
   <string name="setting_provider_page_probe_no_first_token">未收到内容</string>

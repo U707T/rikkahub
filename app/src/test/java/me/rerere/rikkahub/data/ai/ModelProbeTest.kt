@@ -96,11 +96,28 @@ class ModelProbeTest {
     }
 
     @Test
-    fun `empty stream succeeds without first token`() = runBlocking {
-        val provider = FakeProvider(listOf({ flow<StreamChunk> { } }))
+    fun `stream without content still succeeds and reports no first token`() = runBlocking {
+        val provider = FakeProvider(
+            listOf(
+                {
+                    flow<StreamChunk> {
+                        emit(StreamChunk.TextEnd(id = "1"))
+                    }
+                }
+            )
+        )
         val result = probeModel(provider, ProviderSetting.OpenAI(), model, RetryPolicy.NONE).getOrThrow()
         assertNull(result.firstTokenMs)
         assertEquals("", result.text)
+        assertEquals(1, provider.callsSoFar())
+    }
+
+    @Test
+    fun `zero chunk stream fails instead of reporting success`() = runBlocking {
+        // 网关返回 4xx/5xx 错误页时 provider 会直接 close(null)：流正常结束但一个分片都没有
+        val provider = FakeProvider(listOf({ flow<StreamChunk> { } }))
+        val result = probeModel(provider, ProviderSetting.OpenAI(), model, RetryPolicy(maxRetries = 3))
+        assertTrue(result.exceptionOrNull() is ModelProbeEmptyResponseException)
         assertEquals(1, provider.callsSoFar())
     }
 

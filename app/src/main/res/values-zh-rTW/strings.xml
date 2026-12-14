@@ -1278,6 +1278,7 @@
   <string name="setting_provider_page_test_tool_not_called">工具未被呼叫，回應：%s</string>
   <string name="setting_provider_page_probe">模型測活</string>
   <string name="setting_provider_page_probe_desc">測量首字與完整回傳時間，失敗自動重試</string>
+  <string name="setting_provider_page_probe_empty_response">沒有收到任何資料：位址可能有誤，或閘道回傳了錯誤頁</string>
   <string name="setting_provider_page_probe_failed">測活失敗</string>
   <string name="setting_provider_page_probe_first_token">首字：%s</string>
   <string name="setting_provider_page_probe_no_first_token">未收到內容</string>

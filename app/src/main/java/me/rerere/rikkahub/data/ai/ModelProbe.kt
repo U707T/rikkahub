@@ -32,6 +32,14 @@ class ModelProbeTimeoutException(val timeout: Duration) :
     Exception("model probe timed out after ${timeout.inWholeSeconds}s")
 
 /**
+ * 测活一个流式分片都没收到。
+ *
+ * 部分 provider 在网关返回 4xx/5xx 错误页（而不是 JSON）时直接 close(null)，流会正常结束但没有任何内容；
+ * 正常结束的流至少会有一个分片（例如 Finish），所以这种「空流」不能算测活成功。
+ */
+class ModelProbeEmptyResponseException : Exception("model probe received no stream chunks")
+
+/**
  * 默认整体超时（含重试）。一次「hello」往返远小于这个时间，超过通常说明模型或端点本身有问题。
  * 底层 HTTP 的读超时是 10 分钟，没有这一层的话卡片上会一直转圈。
  */
@@ -102,9 +110,11 @@ private suspend fun collectProbe(
 ): ModelProbeResult {
     val started = TimeSource.Monotonic.markNow()
     var firstTokenMs: Long? = null
+    var chunks = 0
     val text = StringBuilder()
     modelProbeStream(provider, providerSetting, model).collect { chunk ->
         currentCoroutineContext().ensureActive()
+        chunks++
         val piece = chunk.textPiece()
         if (piece != null && piece.isNotEmpty()) {
             if (firstTokenMs == null) {
@@ -113,6 +123,8 @@ private suspend fun collectProbe(
             text.append(piece)
         }
     }
+    // 正常结束的流至少有一个分片；一个都没有通常是地址写错或网关返回了错误页
+    if (chunks == 0) throw ModelProbeEmptyResponseException()
     return ModelProbeResult(
         firstTokenMs = firstTokenMs,
         totalMs = started.elapsedNow().inWholeMilliseconds,

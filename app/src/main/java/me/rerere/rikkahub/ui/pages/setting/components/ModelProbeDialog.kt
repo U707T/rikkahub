@@ -38,6 +38,7 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.ModelProbeEmptyResponseException
 import me.rerere.rikkahub.data.ai.ModelProbeResult
 import me.rerere.rikkahub.data.ai.ModelProbeTimeoutException
 import me.rerere.rikkahub.data.ai.probeModel
@@ -222,6 +223,10 @@ fun ModelProbeDialog(
 
                     is ProbeUiState.Failure -> Text(
                         text = when (val error = current.error) {
+                            is ModelProbeEmptyResponseException -> stringResource(
+                                R.string.setting_provider_page_probe_empty_response,
+                            )
+
                             is ModelProbeTimeoutException -> stringResource(
                                 R.string.setting_provider_page_probe_timeout,
                                 error.timeout.inWholeSeconds,

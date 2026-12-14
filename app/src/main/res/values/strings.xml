@@ -1305,6 +1305,7 @@
   <string name="setting_provider_page_test_tool_not_called">Tool not called, response: %s</string>
   <string name="setting_provider_page_probe">Model Probe</string>
   <string name="setting_provider_page_probe_desc">Measure first-token and full-response time, with automatic retry on failure</string>
+  <string name="setting_provider_page_probe_empty_response">No data received: the endpoint may be wrong or returned an error page</string>
   <string name="setting_provider_page_probe_failed">Probe failed</string>
   <string name="setting_provider_page_probe_first_token">First token: %s</string>
   <string name="setting_provider_page_probe_no_first_token">not received</string>
