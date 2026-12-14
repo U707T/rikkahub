@@ -76,3 +76,22 @@ jobs:
       # 一直等到下一个定时任务才暴露
       - name: Compile release variant
         run: ./gradlew :app:compileGithubReleaseKotlin
+
+      # 失败时把断言信息打出来：Gradle 默认只列出失败用例名，日志里看不到具体差异
+      - name: Show failing tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+
+          for path in glob.glob("*/build/test-results/*/*.xml"):
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception:
+                  continue
+              for case in root.iter("testcase"):
+                  for failure in case.findall("failure"):
+                      message = (failure.get("message") or "").strip().splitlines()
+                      print(f"== {case.get('classname')}.{case.get('name')}")
+                      print("   " + (message[0] if message else "(no message)"))
+          PY
