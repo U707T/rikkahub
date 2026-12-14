@@ -17,6 +17,7 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("me.rerere.rikkahub", appContext.packageName)
+        // applicationId 与本分支的包名保持一致（BuildConfig 由模块自身生成）
+        assertEquals(BuildConfig.APPLICATION_ID, appContext.packageName)
     }
 }

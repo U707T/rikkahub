@@ -1284,7 +1284,7 @@ private fun ModelCard(
     }
     val scope = rememberCoroutineScope()
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var showProbeDialog by remember { mutableStateOf(false) }
+    var showProbeDialog by rememberSaveable { mutableStateOf(false) }
 
 
     if (dialogState.isEditing) {
@@ -1418,13 +1418,19 @@ private fun ModelCard(
                 }
             }
 
+            // 测活发的是一次聊天请求，图片 / 向量模型测不出有意义的结果
+            val probeAction = if (model.type == ModelType.CHAT) {
+                ItemAction(
+                    text = stringResource(R.string.setting_provider_page_probe),
+                    icon = HugeIcons.Connect,
+                    onClick = { showProbeDialog = true },
+                )
+            } else {
+                null
+            }
             ItemActionMenu(
-                actions = listOf(
-                    ItemAction(
-                        text = stringResource(R.string.setting_provider_page_probe),
-                        icon = HugeIcons.Connect,
-                        onClick = { showProbeDialog = true },
-                    ),
+                actions = listOfNotNull(
+                    probeAction,
                     ItemAction(
                         text = stringResource(R.string.delete),
                         icon = HugeIcons.Delete01,

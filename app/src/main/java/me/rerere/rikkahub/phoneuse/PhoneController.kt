@@ -81,8 +81,10 @@ interface PhoneController {
 fun isFloatingChatWindowOn(context: Context, settings: Settings): Boolean =
     settings.displaySetting.enableFloatingChatWindow && android.provider.Settings.canDrawOverlays(context)
 
-// 服务类只在 github 渠道里，这里按名字找
-private val PHONE_USE_SERVICE_CLASS = "${BuildConfig.APPLICATION_ID}.phoneuse.PhoneUseAccessibilityService"
+// 服务类只在 github 渠道里，这里按名字找。
+// 类名取自 namespace 而不是 applicationId：本分支的 applicationId 是 me.rerere.rikkahub.alt，
+// 用 BuildConfig.APPLICATION_ID 拼出来的类名并不存在，服务会永远匹配不上。
+private val PHONE_USE_SERVICE_CLASS = "me.rerere.rikkahub.phoneuse.PhoneUseAccessibilityService"
 
 /**
  * 系统无障碍设置里是否勾选了 Phone Use。勾选了不代表服务在运行：

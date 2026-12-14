@@ -94,6 +94,8 @@ android {
             buildConfigField("boolean", "FIREBASE_ENABLED", hasGoogleServices.toString())
         }
         debug {
+            // debug 包带后缀，避免和 release 包互相覆盖（同 applicationId 但签名不同，安装时会要求先卸载）
+            applicationIdSuffix = ".debug"
             buildConfigField("String", "VERSION_NAME", "\"${android.defaultConfig.versionName}\"")
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")
             buildConfigField("boolean", "FIREBASE_ENABLED", hasGoogleServices.toString())
