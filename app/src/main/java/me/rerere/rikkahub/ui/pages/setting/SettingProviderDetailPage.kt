@@ -140,6 +140,7 @@ import me.rerere.rikkahub.ui.pages.assistant.detail.CustomBodies
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomHeaders
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConfigure
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConnectionTestDialog
+import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeDialog
 import me.rerere.rikkahub.ui.pages.setting.components.SettingProviderQuotaQuery
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.extendColors
@@ -1283,6 +1284,7 @@ private fun ModelCard(
     }
     val scope = rememberCoroutineScope()
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showProbeDialog by remember { mutableStateOf(false) }
 
 
     if (dialogState.isEditing) {
@@ -1419,6 +1421,11 @@ private fun ModelCard(
             ItemActionMenu(
                 actions = listOf(
                     ItemAction(
+                        text = stringResource(R.string.setting_provider_page_probe),
+                        icon = HugeIcons.Connect,
+                        onClick = { showProbeDialog = true },
+                    ),
+                    ItemAction(
                         text = stringResource(R.string.delete),
                         icon = HugeIcons.Delete01,
                         destructive = true,
@@ -1427,6 +1434,14 @@ private fun ModelCard(
                 )
             )
         }
+    }
+
+    if (showProbeDialog) {
+        ModelProbeDialog(
+            provider = parentProvider,
+            model = model,
+            onDismissRequest = { showProbeDialog = false },
+        )
     }
 
     RikkaConfirmDialog(

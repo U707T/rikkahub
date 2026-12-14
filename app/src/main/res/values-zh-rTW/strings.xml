@@ -1277,6 +1277,15 @@
   <string name="setting_provider_page_test_tool_call">工具呼叫</string>
   <string name="setting_provider_page_test_tool_called">已調用：%1$s  參數：%2$s</string>
   <string name="setting_provider_page_test_tool_not_called">工具未被呼叫，回應：%s</string>
+<string name="setting_provider_page_probe">模型測活</string>
+<string name="setting_provider_page_probe_desc">測量首字與完整回傳時間，失敗自動重試</string>
+<string name="setting_provider_page_probe_first_token">首字：%s</string>
+<string name="setting_provider_page_probe_total">完整回傳：%s</string>
+<string name="setting_provider_page_probe_retried">已重試 %d 次</string>
+<string name="setting_provider_page_probe_running">測活中…</string>
+<string name="setting_provider_page_probe_failed">測活失敗</string>
+<string name="setting_provider_page_probe_no_text">未回傳內容</string>
+<string name="setting_provider_page_probe_retry_on">失敗自動重試（最多 3 次，網路類錯誤）</string>
   <string name="workspace_terminal_close_confirm_title">關閉終端機 %1$d？</string>
   <string name="workspace_terminal_close_confirm_message">關閉此分頁將終止仍在其中執行的任何程序。</string>
   <string name="workspace_terminal_close">關閉</string>

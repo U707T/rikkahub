@@ -7,7 +7,7 @@
   <string name="about_page_version">Version</string>
   <string name="about_page_website">Website</string>
   <string name="add">Add</string>
-  <string name="app_name">RikkaHub</string>
+  <string name="app_name">RikkaHub Alt</string>
   <string name="asr_button_content_description">Speech Recognition</string>
   <string name="asr_button_stop">Stop</string>
   <string name="assistant_detail_basic_desc">Configure name, avatar, model, and parameters</string>
@@ -1303,6 +1303,15 @@
   <string name="setting_provider_page_test_tool_call">Tool Call</string>
   <string name="setting_provider_page_test_tool_called">Called: %1$s  Args: %2$s</string>
   <string name="setting_provider_page_test_tool_not_called">Tool not called, response: %s</string>
+<string name="setting_provider_page_probe">Model Probe</string>
+<string name="setting_provider_page_probe_desc">Measure first-token and full-response time, with automatic retry on failure</string>
+<string name="setting_provider_page_probe_first_token">First token: %s</string>
+<string name="setting_provider_page_probe_total">Total: %s</string>
+<string name="setting_provider_page_probe_retried">Retried %d time(s)</string>
+<string name="setting_provider_page_probe_running">Probing…</string>
+<string name="setting_provider_page_probe_failed">Probe failed</string>
+<string name="setting_provider_page_probe_no_text">No content returned</string>
+<string name="setting_provider_page_probe_retry_on">Retry (up to 3, on network errors)</string>
   <string name="chat_generation_network_retrying">%1$s. Retrying (%2$d/%3$d)…</string>
   <string name="chat_generation_network_unknown_host">Unable to resolve server address</string>
   <string name="chat_generation_network_timeout">Connection timed out</string>
