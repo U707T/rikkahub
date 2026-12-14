@@ -93,6 +93,7 @@ jobs:
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
 
+          # 每行都以 error: 开头，否则会被 CI 日志的关键字过滤吞掉
           for path in glob.glob("*/build/test-results/*/*.xml"):
               try:
                   root = ET.parse(path).getroot()
@@ -101,6 +102,9 @@ jobs:
               for case in root.iter("testcase"):
                   for failure in case.findall("failure"):
                       message = (failure.get("message") or "").strip().splitlines()
-                      print(f"== {case.get('classname')}.{case.get('name')}")
-                      print("   " + (message[0] if message else "(no message)"))
+                      detail = (failure.text or "").strip().splitlines()
+                      print(f"error: {case.get('classname')}.{case.get('name')}")
+                      print(f"error:   message: {message[0] if message else '(no message)'}")
+                      for line in detail[:3]:
+                          print(f"error:   {line.strip()}")
           PY
