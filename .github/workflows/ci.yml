@@ -57,6 +57,7 @@ jobs:
       - name: Unit tests
         run: |
           chmod +x gradlew
+          set +e
           ./gradlew \
             :app:testGithubDebugUnitTest \
             :ai:testDebugUnitTest \
@@ -70,7 +71,15 @@ jobs:
             :terminal:testDebugUnitTest \
             :ui:testDebugUnitTest \
             :web:testDebugUnitTest \
-            :workspace:testDebugUnitTest
+            :workspace:testDebugUnitTest 2>&1 | tee gradle-tests.log
+          status=${PIPESTATUS[0]}
+          # 失败原因（配置错误、依赖解析失败）默认不带 error/failure 关键字，CI 日志里会被过滤掉，
+          # 这里统一加前缀再打一遍
+          if [ "$status" -ne 0 ]; then
+            echo "::error::unit tests failed with exit code $status"
+            grep -a -i -A6 -E "what went wrong|^e: |FAILURE" gradle-tests.log | sed 's/^/error: /' | head -80
+          fi
+          exit "$status"
 
       # 每日构建只编译 release 变体，这里提前编译一次，别让 release 专属的编译错误
       # 一直等到下一个定时任务才暴露
