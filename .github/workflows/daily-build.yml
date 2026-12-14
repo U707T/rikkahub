@@ -94,6 +94,8 @@ jobs:
           echo "${{ secrets.SIGNING_CONFIG }}" > local.properties
 
           # 写入Google Services配置；没有该 secret 时不写，构建会自动跳过 Firebase（见 app/build.gradle.kts）
+          # 注意：本应用的 applicationId 是 me.rerere.rikkahub.alt，google-services.json 里的
+          # package_name 必须与之相同，否则 processGithubReleaseGoogleServices 会失败
           if [ -n '${{ secrets.GOOGLE_SERVICES_JSON }}' ]; then
             echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
           fi
@@ -106,6 +108,7 @@ jobs:
       # 夜间包同样校验签名，避免密钥配置缺失时悄悄发出 debug 签名的包
       - name: Verify APK signature
         run: |
+          set -euo pipefail
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs app/build/outputs/apk/github/release/*-arm64-v8a-release.apk | tee certs.txt
           # apksigner 输出的指纹不带冒号，按紧凑十六进制比对（RikkaHub Alt 发布证书）

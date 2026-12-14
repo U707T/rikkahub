@@ -1,0 +1,78 @@
+name: Check
+
+on:
+  # 推送即检查：编译错误和单测回归在几分钟内暴露，不用等每日构建
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+# 同一个分支只保留最新一次检查，连续推送时取消排队中的旧任务
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 与 Android Studio 自带的 JetBrains Runtime 21 保持一致
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'jetbrains'
+          java-version: '21'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # app 的 preBuild 会执行 `pnpm run build` 构建前端，必须准备好 Node + pnpm
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web-ui/pnpm-lock.yaml
+
+      - name: Install web-ui dependencies
+        working-directory: web-ui
+        run: pnpm install --frozen-lockfile
+
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-check-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+
+      # 只跑 debug 变体：单测不依赖 release 变体，能省掉一半变异编译时间。
+      # app 有 github/play 两个渠道，这里选默认的 github。
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew \
+            :app:testGithubDebugUnitTest \
+            :ai:testDebugUnitTest \
+            :common:testDebugUnitTest \
+            :document:testDebugUnitTest \
+            :material3:testDebugUnitTest \
+            :mediagen:testDebugUnitTest \
+            :oauth:testDebugUnitTest \
+            :search:testDebugUnitTest \
+            :speech:testDebugUnitTest \
+            :terminal:testDebugUnitTest \
+            :ui:testDebugUnitTest \
+            :web:testDebugUnitTest \
+            :workspace:testDebugUnitTest
+
+      # 每日构建只编译 release 变体，这里提前编译一次，别让 release 专属的编译错误
+      # 一直等到下一个定时任务才暴露
+      - name: Compile release variant
+        run: ./gradlew :app:compileGithubReleaseKotlin
