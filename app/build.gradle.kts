@@ -9,9 +9,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.google.services)
-    alias(libs.plugins.firebase.crashlytics)
+    // Firebase 相关插件按需启用：没有 app/google-services.json 时不应用，见下方 hasGoogleServices
+    alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.firebase.crashlytics) apply false
     alias(libs.plugins.baselineprofile)
+}
+
+// 上游仓库依赖 app/google-services.json（Firebase 项目配置）才能打包。这是个人自用分支，
+// 没有也不打算使用上游的 Firebase 项目，缺失时跳过 Google Services / Crashlytics 插件，
+// 应用里的埋点和崩溃上报走空实现（BuildConfig.FIREBASE_ENABLED = false），其余功能不受影响。
+val hasGoogleServices = file("google-services.json").exists()
+if (hasGoogleServices) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
 }
 
 android {
@@ -26,8 +36,8 @@ android {
         applicationId = "me.rerere.rikkahub.alt"
         minSdk = 26
         targetSdk = 37
-        versionCode = 202
-        versionName = "3.4.0"
+        versionCode = 203
+        versionName = "3.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -81,10 +91,12 @@ android {
             }
             buildConfigField("String", "VERSION_NAME", "\"${android.defaultConfig.versionName}\"")
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")
+            buildConfigField("boolean", "FIREBASE_ENABLED", hasGoogleServices.toString())
         }
         debug {
             buildConfigField("String", "VERSION_NAME", "\"${android.defaultConfig.versionName}\"")
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")
+            buildConfigField("boolean", "FIREBASE_ENABLED", hasGoogleServices.toString())
         }
     }
     // 按分发渠道区分：github 是 GitHub Release / 每日构建的 APK，play 是上架 Google Play 的 AAB

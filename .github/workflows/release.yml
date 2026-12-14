@@ -6,12 +6,6 @@ on:
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
 
-env:
-  # Play 发布轨道：production / beta / alpha / internal
-  PLAY_TRACK: production
-  # draft：上传后停在 Play Console 草稿，填好更新说明后手动发布
-  PLAY_STATUS: draft
-
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -71,14 +65,22 @@ jobs:
 
       - name: Prepare build files
         run: |
+          # 缺少签名材料时直接失败，避免产出未签名或 debug 签名的 release 包
+          if [ -z '${{ secrets.KEY_BASE64 }}' ] || [ -z '${{ secrets.SIGNING_CONFIG }}' ]; then
+            echo "::error::KEY_BASE64 / SIGNING_CONFIG secrets are required for release builds"
+            exit 1
+          fi
+
           # 解码base64编码的keystore文件
           echo "${{ secrets.KEY_BASE64 }}" | base64 -d > app/app.key
 
           # 写入签名配置到local.properties
           echo "${{ secrets.SIGNING_CONFIG }}" > local.properties
 
-          # 写入Google Services配置
-          echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+          # 写入Google Services配置；没有该 secret 时不写，构建会自动跳过 Firebase（见 app/build.gradle.kts）
+          if [ -n '${{ secrets.GOOGLE_SERVICES_JSON }}' ]; then
+            echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+          fi
 
       # 两个渠道必须分开跑：splits.abi 按命令里是否含 bundle 任务决定是否拆分，
       # 放在同一条命令里 APK 就不会按 ABI 拆分了
@@ -87,8 +89,12 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleGithubRelease
 
-      - name: Build Play AAB
-        run: ./gradlew bundlePlayRelease
+      # 校验产物确实用仓库发布密钥签名：指纹不一致时直接失败，避免发出 debug 签名或未签名的包
+      - name: Verify APK signature
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs app/build/outputs/apk/github/release/*-arm64-v8a-release.apk | tee certs.txt
+          grep -qi "96:79:7E:CB:4D:C6:1A:78:39:87:E4:76:68:31:D4:F4:85:56:04:19:7D:4B:2E:85:B7:C0:1B:82:EC:1A:93:9D" certs.txt
 
       # 只发 arm64 APK，文件名带版本号；mapping 压缩成 zip，解压后用 retrace 还原崩溃堆栈
       - name: Prepare release assets
@@ -101,22 +107,12 @@ jobs:
           (cd dist && zip -j "mapping-${VERSION}.zip" "mapping-${VERSION}.txt" && rm "mapping-${VERSION}.txt")
           ls -l dist
 
-      # 建草稿 Release，填好更新日志后在 GitHub 上手动发布
-      - name: Create draft release
+      # 直接发布正式 Release（本分支不走 Google Play，只发 GitHub APK）
+      - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.version }}
           name: ${{ steps.version.outputs.version }}
-          draft: true
+          draft: false
+          prerelease: false
           files: dist/*
-
-      - name: Upload to Google Play
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: me.rerere.rikkahub.alt
-          releaseFiles: app/build/outputs/bundle/playRelease/*.aab
-          mappingFile: app/build/outputs/mapping/playRelease/mapping.txt
-          releaseName: ${{ steps.version.outputs.version }}
-          track: ${{ env.PLAY_TRACK }}
-          status: ${{ env.PLAY_STATUS }}

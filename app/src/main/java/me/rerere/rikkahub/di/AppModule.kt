@@ -1,8 +1,5 @@
 package me.rerere.rikkahub.di
 
-import com.google.firebase.Firebase
-import com.google.firebase.analytics.analytics
-import com.google.firebase.crashlytics.crashlytics
 import kotlinx.serialization.json.Json
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.ai.ChatRequestFactory
@@ -17,6 +14,7 @@ import me.rerere.rikkahub.service.ChatService
 import me.rerere.rikkahub.service.MediaCreationService
 import me.rerere.rikkahub.ui.floating.ChatFloatingWindows
 import me.rerere.rikkahub.ui.pages.extensions.workspace.WorkspaceTerminalSessionManager
+import me.rerere.rikkahub.utils.AnalyticsLogger
 import me.rerere.rikkahub.utils.EmojiData
 import me.rerere.rikkahub.utils.EmojiUtils
 import me.rerere.rikkahub.utils.JsonInstant
@@ -60,12 +58,10 @@ val appModule = module {
         TTSManager(get())
     }
 
+    // 没有 google-services.json 时（BuildConfig.FIREBASE_ENABLED = false）埋点走空实现，
+    // Crashlytics 由 SDK 自己初始化，不需要手动注入
     single {
-        Firebase.crashlytics
-    }
-
-    single {
-        Firebase.analytics
+        AnalyticsLogger()
     }
 
     single {

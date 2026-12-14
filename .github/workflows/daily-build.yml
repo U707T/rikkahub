@@ -81,19 +81,34 @@ jobs:
 
       - name: Prepare build files
         run: |
+          # 缺少签名材料时直接失败，避免产出未签名或 debug 签名的 release 包
+          if [ -z '${{ secrets.KEY_BASE64 }}' ] || [ -z '${{ secrets.SIGNING_CONFIG }}' ]; then
+            echo "::error::KEY_BASE64 / SIGNING_CONFIG secrets are required for release builds"
+            exit 1
+          fi
+
           # 解码base64编码的keystore文件
           echo "${{ secrets.KEY_BASE64 }}" | base64 -d > app/app.key
 
           # 写入签名配置到local.properties
           echo "${{ secrets.SIGNING_CONFIG }}" > local.properties
 
-          # 写入Google Services配置
-          echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+          # 写入Google Services配置；没有该 secret 时不写，构建会自动跳过 Firebase（见 app/build.gradle.kts）
+          if [ -n '${{ secrets.GOOGLE_SERVICES_JSON }}' ]; then
+            echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+          fi
 
       - name: Gradle Build
         run: |
           chmod +x gradlew
           ./gradlew assembleGithubRelease
+
+      # 夜间包同样校验签名，避免密钥配置缺失时悄悄发出 debug 签名的包
+      - name: Verify APK signature
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs app/build/outputs/apk/github/release/*-arm64-v8a-release.apk | tee certs.txt
+          grep -qi "96:79:7E:CB:4D:C6:1A:78:39:87:E4:76:68:31:D4:F4:85:56:04:19:7D:4B:2E:85:B7:C0:1B:82:EC:1A:93:9D" certs.txt
 
       # 把 APK 直接发布为 Prerelease，用户点链接即可下载单个 apk，无需登录、无需解压
       - name: Publish nightly prerelease
