@@ -94,7 +94,8 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs app/build/outputs/apk/github/release/*-arm64-v8a-release.apk | tee certs.txt
-          grep -qi "96:79:7E:CB:4D:C6:1A:78:39:87:E4:76:68:31:D4:F4:85:56:04:19:7D:4B:2E:85:B7:C0:1B:82:EC:1A:93:9D" certs.txt
+          # apksigner 输出的指纹不带冒号，按紧凑十六进制比对（RikkaHub Alt 发布证书）
+          grep -qi "96797ecb4dc61a783987e4766831d4f4855604197d4b2e85b7c01b82ec1a939d" certs.txt
 
       # 只发 arm64 APK，文件名带版本号；mapping 压缩成 zip，解压后用 retrace 还原崩溃堆栈
       - name: Prepare release assets
