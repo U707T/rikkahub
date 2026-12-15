@@ -132,7 +132,7 @@ class ConversationMessagesTest {
             toolReply(ToolApprovalState.Auto).toMessageNode(),
         )
 
-        val tool = conversation.cancelInterruptedTools(status = "interrupted", error = "stopped").currentMessages
+        val tool = conversation.cancelInterruptedTools(status = "interrupted", error = "stopped")!!.currentMessages
             .last().getTools().single()
 
         assertTrue(tool.isExecuted)
