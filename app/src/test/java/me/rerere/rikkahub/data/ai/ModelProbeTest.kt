@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import me.rerere.ai.agent.RetryPolicy
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderSetting
@@ -16,6 +15,7 @@ import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.provider.TextGenerationResult
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.util.HttpException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -63,17 +63,16 @@ class ModelProbeTest {
                 }
             )
         )
-        val result = probeModel(provider, ProviderSetting.OpenAI(), model, RetryPolicy.NONE).getOrThrow()
+        val result = probeModel(provider, ProviderSetting.OpenAI(), model).getOrThrow()
         assertEquals("hello", result.text)
         assertNotNull(result.firstTokenMs)
         // 首片之后还等了 30ms，完整回传时间必须明显大于首字时间
         assertTrue(result.totalMs - (result.firstTokenMs ?: 0) >= 20)
-        assertEquals(0, result.retries)
         assertEquals(1, provider.callsSoFar())
     }
 
     @Test
-    fun `probe retries network failures`() = runBlocking {
+    fun `network failure is returned immediately and only a new probe sends another request`() = runBlocking {
         val provider = FakeProvider(
             listOf(
                 { flow { throw IOException("boom") } },
@@ -84,15 +83,13 @@ class ModelProbeTest {
                 }
             )
         )
-        val result = probeModel(
-            provider = provider,
-            providerSetting = ProviderSetting.OpenAI(),
-            model = model,
-            retryPolicy = RetryPolicy(maxRetries = 2, initialDelay = 1.milliseconds),
-        ).getOrThrow()
+        val settings = ProviderSetting.OpenAI()
+        val failure = probeModel(provider, settings, model)
+        assertTrue(failure.exceptionOrNull() is IOException)
+        assertEquals(1, provider.callsSoFar())
+        val result = probeModel(provider, settings, model).getOrThrow()
         assertEquals(2, provider.callsSoFar())
         assertEquals("ok", result.text)
-        assertEquals(1, result.retries)
     }
 
     @Test
@@ -106,7 +103,7 @@ class ModelProbeTest {
                 }
             )
         )
-        val result = probeModel(provider, ProviderSetting.OpenAI(), model, RetryPolicy.NONE).getOrThrow()
+        val result = probeModel(provider, ProviderSetting.OpenAI(), model).getOrThrow()
         assertNull(result.firstTokenMs)
         assertEquals("", result.text)
         assertEquals(1, provider.callsSoFar())
@@ -114,10 +111,18 @@ class ModelProbeTest {
 
     @Test
     fun `zero chunk stream fails instead of reporting success`() = runBlocking {
-        // 网关返回 4xx/5xx 错误页时 provider 会直接 close(null)：流正常结束但一个分片都没有
         val provider = FakeProvider(listOf({ flow<StreamChunk> { } }))
-        val result = probeModel(provider, ProviderSetting.OpenAI(), model, RetryPolicy(maxRetries = 3))
+        val result = probeModel(provider, ProviderSetting.OpenAI(), model)
         assertTrue(result.exceptionOrNull() is ModelProbeEmptyResponseException)
+        assertEquals(1, provider.callsSoFar())
+    }
+
+    @Test
+    fun `a transient HTTP error is reported without retrying the probe`() = runBlocking {
+        val error = HttpException("HTTP 503", statusCode = 503)
+        val provider = FakeProvider(listOf({ flow<StreamChunk> { throw error } }))
+        val result = probeModel(provider, ProviderSetting.OpenAI(), model)
+        assertEquals(error, result.exceptionOrNull())
         assertEquals(1, provider.callsSoFar())
     }
 
@@ -129,28 +134,24 @@ class ModelProbeTest {
                 { flow { emit(StreamChunk.TextDelta(id = "1", text = "should not run")) } },
             )
         )
-        val result = probeModel(provider, ProviderSetting.OpenAI(), model, RetryPolicy(maxRetries = 3))
+        val result = probeModel(provider, ProviderSetting.OpenAI(), model)
         assertTrue(result.isFailure)
         assertEquals(1, provider.callsSoFar())
     }
 
     @Test
-    fun `probe gives up after max retries`() = runBlocking {
-        val attempts = List(3) {
-            {
-                flow<StreamChunk> { throw IOException("boom") }
-            }
-        }
-        val provider = FakeProvider(attempts)
-        val result = probeModel(
-            provider = provider,
-            providerSetting = ProviderSetting.OpenAI(),
-            model = model,
-            retryPolicy = RetryPolicy(maxRetries = 2, initialDelay = 1.milliseconds),
+    fun `probe does not replay an interrupted stream`() = runBlocking {
+        val provider = FakeProvider(
+            listOf({
+                flow {
+                    emit(StreamChunk.TextDelta(id = "1", text = "partial"))
+                    throw IOException("disconnected")
+                }
+            })
         )
-        assertTrue(result.isFailure)
+        val result = probeModel(provider, ProviderSetting.OpenAI(), model)
         assertTrue(result.exceptionOrNull() is IOException)
-        assertEquals(3, provider.callsSoFar())
+        assertEquals(1, provider.callsSoFar())
     }
 
     @Test
@@ -168,7 +169,6 @@ class ModelProbeTest {
             provider = provider,
             providerSetting = ProviderSetting.OpenAI(),
             model = model,
-            retryPolicy = RetryPolicy.NONE,
             timeout = 100.milliseconds,
         )
         assertTrue(result.exceptionOrNull() is ModelProbeTimeoutException)
@@ -191,7 +191,7 @@ class ModelProbeTest {
         var returnedNormally = false
         val job = launch {
             try {
-                probeModel(provider, ProviderSetting.OpenAI(), model, RetryPolicy.NONE)
+                probeModel(provider, ProviderSetting.OpenAI(), model)
                 returnedNormally = true
             } catch (_: CancellationException) {
                 // 预期：调用方取消时继续抛出，不转成失败结果

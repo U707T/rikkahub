@@ -8,7 +8,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.rerere.ai.agent.AgentHooks
 import me.rerere.ai.agent.AgentRequest
-import me.rerere.ai.agent.RetryPolicy
 import me.rerere.ai.agent.StepRequest
 import me.rerere.ai.agent.expandNotices
 import me.rerere.ai.agent.withRetry
@@ -347,6 +346,3 @@ internal fun backgroundTextGenerationParams(
     customBody = model.customBodies,
     sessionId = sessionId.toString(),
 )
-
-internal fun Settings.retryPolicy() =
-    if (networkSetting.enableAutoRetry) RetryPolicy.NETWORK else RetryPolicy.NONE

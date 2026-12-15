@@ -25,6 +25,7 @@ import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.ui.ImageGenSize
 import me.rerere.ai.ui.ImageGenerationItem
 import me.rerere.common.android.appTempFolder
+import me.rerere.rikkahub.data.ai.mediaSubmitRetryPolicy
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -167,7 +168,8 @@ class ImgGenVM(
                     numOfImages = _numberOfImages.value,
                     size = _size.value,
                     customHeaders = model.customHeaders,
-                    customBody = model.customBodies
+                    customBody = model.customBodies,
+                    submitRetry = settings.mediaSubmitRetryPolicy(),
                 )
 
                 val images = providerManager.getProviderByType(provider)
@@ -213,7 +215,8 @@ class ImgGenVM(
                     numOfImages = _numberOfImages.value,
                     size = _size.value,
                     customHeaders = model.customHeaders,
-                    customBody = model.customBodies
+                    customBody = model.customBodies,
+                    submitRetry = settings.mediaSubmitRetryPolicy(),
                 )
 
                 val images = providerManager.getProviderByType(provider)

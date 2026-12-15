@@ -807,7 +807,7 @@
   <string name="setting_page_preferences_network_proxy_desc">Unterstützt HTTP- und SOCKS5-Proxy-URLs. Leer lassen, um die Systemeinstellungen zu verwenden.</string>
   <string name="setting_page_preferences_network_proxy_invalid">Gib eine gültige Proxy-URL mit Host und Port ein.</string>
   <string name="setting_page_preferences_network_auto_retry">Automatische Wiederholung</string>
-  <string name="setting_page_preferences_network_auto_retry_desc">Modellanfragen bei Netzwerkfehlern bis zu 3-mal wiederholen.</string>
+  <string name="setting_page_preferences_network_auto_retry_desc">Bei vorübergehenden Netzwerk- oder Serverfehlern wiederholen alle Modelle die Anfrage bis zu 3 Mal. Bild- und Videoaufträge werden nur bei fehlgeschlagenem Verbindungsaufbau erneut gesendet. Tests laufen nur einmal.</string>
   <string name="setting_page_documentation">Dokumentation</string>
   <string name="setting_page_documentation_desc">Anweisungen zur App-Nutzung und Hilfedokumentation anzeigen</string>
   <string name="setting_page_donate">Spenden</string>
@@ -1964,4 +1964,5 @@
   <string name="media_creation_page_add_reference_image">Referenzbild hinzufügen</string>
   <string name="setting_provider_page_remove_provider_override">Anbieter-Überschreibung entfernen</string>
   <string name="error_card_copy_message">Fehlermeldung kopieren</string>
+  <string name="setting_provider_page_probe_again">Erneut testen</string>
 </resources>

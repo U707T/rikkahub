@@ -138,9 +138,9 @@ import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.useEditState
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomBodies
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomHeaders
+import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeDialog
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConfigure
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConnectionTestDialog
-import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeDialog
 import me.rerere.rikkahub.ui.pages.setting.components.SettingProviderQuotaQuery
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.extendColors
@@ -148,6 +148,7 @@ import me.rerere.rikkahub.utils.UiState
 import me.rerere.rikkahub.utils.formatNumber
 import me.rerere.rikkahub.utils.plus
 import me.rerere.ui.components.RikkaConfirmDialog
+import me.rerere.ui.components.Tooltip
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableItem
@@ -1284,8 +1285,8 @@ private fun ModelCard(
     }
     val scope = rememberCoroutineScope()
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var showProbeDialog by rememberSaveable { mutableStateOf(false) }
-
+    // 打开即发请求，不随页面恢复重新测活。
+    var showProbeDialog by remember(model.id) { mutableStateOf(false) }
 
     if (dialogState.isEditing) {
         dialogState.currentState?.let { editingModel ->
@@ -1418,27 +1419,27 @@ private fun ModelCard(
                 }
             }
 
-            // 测活发的是一次聊天请求，图片 / 向量模型测不出有意义的结果
-            val probeAction = if (model.type == ModelType.CHAT) {
-                ItemAction(
-                    text = stringResource(R.string.setting_provider_page_probe),
-                    icon = HugeIcons.Connect,
-                    onClick = { showProbeDialog = true },
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ItemActionMenu(
+                    actions = listOf(
+                        ItemAction(
+                            text = stringResource(R.string.delete),
+                            icon = HugeIcons.Delete01,
+                            destructive = true,
+                            onClick = { showDeleteDialog = true },
+                        ),
+                    )
                 )
-            } else {
-                null
+                // 测活发送一条聊天消息，不适用于图片和向量模型。
+                if (model.type == ModelType.CHAT) {
+                    val label = stringResource(R.string.setting_provider_page_probe)
+                    Tooltip(tooltip = { Text(label) }) {
+                        IconButton(onClick = { showProbeDialog = true }) {
+                            Icon(HugeIcons.Connect, contentDescription = label, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
             }
-            ItemActionMenu(
-                actions = listOfNotNull(
-                    probeAction,
-                    ItemAction(
-                        text = stringResource(R.string.delete),
-                        icon = HugeIcons.Delete01,
-                        destructive = true,
-                        onClick = { showDeleteDialog = true },
-                    ),
-                )
-            )
         }
     }
 

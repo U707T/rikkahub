@@ -15,6 +15,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import me.rerere.ai.agent.RetryPolicy
+import me.rerere.ai.agent.withRetry
 import me.rerere.ai.provider.EmbeddingGenerationParams
 import me.rerere.ai.provider.EmbeddingGenerationResult
 import me.rerere.ai.provider.ImageEditParams
@@ -219,13 +221,7 @@ class OpenAIProvider(
             .configureReferHeaders(providerSetting.baseUrl)
             .build()
 
-        val items = withContext(Dispatchers.IO) {
-            val response = client.newCall(request).await()
-            if (!response.isSuccessful) {
-                error("Failed to generate image: ${response.code} ${response.body?.string()}")
-            }
-            parseImageResponse(response.body.string())
-        }
+        val items = submitImage(request, params.submitRetry, "generate")
 
         items.forEach { emit(it) }
     }
@@ -290,13 +286,7 @@ class OpenAIProvider(
             .configureReferHeaders(providerSetting.baseUrl)
             .build()
 
-        val items = withContext(Dispatchers.IO) {
-            val response = client.newCall(request).await()
-            if (!response.isSuccessful) {
-                error("Failed to edit image: ${response.code} ${response.body?.string()}")
-            }
-            parseImageResponse(response.body.string())
-        }
+        val items = submitImage(request, params.submitRetry, "edit")
 
         items.forEach { emit(it) }
     }
@@ -345,11 +335,21 @@ class OpenAIProvider(
             .configureReferHeaders(providerSetting.baseUrl)
             .build()
 
-        val response = client.newCall(request).await()
-        if (!response.isSuccessful) {
-            error("Failed to edit image: ${response.code} ${response.body?.string()}")
+        submitImage(request, params.submitRetry, "edit")
+    }
+
+    private suspend fun submitImage(
+        request: Request,
+        retry: RetryPolicy,
+        action: String,
+    ): List<ImageGenerationItem> = withContext(Dispatchers.IO) {
+        // 返回地址后的下载失败不能导致再次提交生成任务。
+        val response = withRetry(retry) { client.newCall(request).await() }
+        val body = response.use {
+            if (!it.isSuccessful) error("Failed to $action image: ${it.code} ${it.body.string()}")
+            it.body.string()
         }
-        parseImageResponse(response.body.string())
+        parseImageResponse(body)
     }
 
     private suspend fun parseImageResponse(bodyStr: String): List<ImageGenerationItem> {

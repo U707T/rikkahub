@@ -141,7 +141,8 @@ internal class AgentLoop(
                         throw StreamChunkHandlingException(e)
                     }
                 }
-                attempt.withStepStats(base, firstChunk?.elapsedNow() ?: Duration.ZERO)
+                val start = checkNotNull(firstChunk) { "Empty model response" }
+                attempt.withStepStats(base, start.elapsedNow())
             }
         } catch (e: StreamChunkHandlingException) {
             throw e.cause

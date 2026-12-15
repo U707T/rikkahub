@@ -6,10 +6,44 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Response
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class HttpException(
-    message: String
+    message: String,
+    val statusCode: Int? = null,
+    val retryAfter: Duration? = null,
 ) : RuntimeException(message)
+
+internal fun Response.modelHttpError(): HttpException {
+    val retryAfter = header("Retry-After")?.trim()?.toLongOrNull()?.coerceAtLeast(0)?.seconds
+        ?: headers.getDate("Retry-After")?.let { (it.time - System.currentTimeMillis()).coerceAtLeast(0).milliseconds }
+    // Keep the status even if a gateway sends HTML, an empty body or a broken stream.
+    val detail = try {
+        use {
+            val body = it.peekBody(16 * 1024L).string().trimStart()
+            if (body.startsWith('{') || body.startsWith('[')) {
+                Json.parseToJsonElement(body).parseErrorDetail().message
+            } else {
+                null
+            }
+        }
+    } catch (_: java.io.IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+    val message = if (detail.isNullOrBlank()) "HTTP $code" else "HTTP $code: $detail"
+    return HttpException(message, code, retryAfter)
+}
+
+internal fun modelStreamFailure(cause: Throwable?, response: Response?): Throwable = when {
+    cause != null -> cause
+    response != null && !response.isSuccessful -> response.modelHttpError()
+    else -> IllegalStateException("Model stream failed")
+}
 
 fun JsonElement.parseErrorDetail(): HttpException {
     return when (this) {

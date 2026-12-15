@@ -4,7 +4,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.retryWhen
+import me.rerere.ai.util.HttpException
+import java.io.FileNotFoundException
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -21,8 +30,20 @@ data class RetryPolicy(
     companion object {
         val NONE = RetryPolicy(maxRetries = 0)
 
-        /** 网络自动重试：最多 3 次，间隔 1s、2s、4s */
-        val NETWORK = RetryPolicy(maxRetries = 3)
+        /** 网络自动重试：只重试暂时性故障，服务端要求长时间等待时直接返回错误。 */
+        val NETWORK = RetryPolicy(maxRetries = 3, retryOn = { error ->
+            when (error) {
+                is HttpException -> error.statusCode in setOf(408, 429, 500, 502, 503, 504, 529) &&
+                    (error.retryAfter ?: Duration.ZERO) <= 30.seconds
+                is FileNotFoundException, is SSLHandshakeException, is SSLPeerUnverifiedException -> false
+                else -> error is IOException
+            }
+        })
+
+        /** 可能计费的媒体任务只重试建连失败，读超时时服务端可能已经在生成。 */
+        val CONNECTION = NETWORK.copy(retryOn = {
+            it is UnknownHostException || it is ConnectException || it is NoRouteToHostException
+        })
     }
 }
 
@@ -33,6 +54,22 @@ data class RetryAttempt(
     val maxRetries: Int,
     val delay: Duration,
 )
+
+private suspend fun RetryPolicy.nextAttempt(error: Throwable, retries: Int): RetryAttempt? {
+    // 停止生成时底层也可能以 IOException("canceled") 收尾，不能重新拉起请求。
+    currentCoroutineContext().ensureActive()
+    if (error is CancellationException || retries >= maxRetries || !retryOn(error)) return null
+    val backoff = initialDelay * (1 shl retries)
+    val retryAfter = (error as? HttpException)?.retryAfter ?: Duration.ZERO
+    return RetryAttempt(error, retries + 1, maxRetries, maxOf(backoff, retryAfter))
+}
+
+/** 只重收上游流，不把下游 UI 或存储异常当成网络故障。 */
+fun <T> Flow<T>.retryWithPolicy(policy: RetryPolicy): Flow<T> = retryWhen { error, retries ->
+    val attempt = policy.nextAttempt(error, retries.toInt()) ?: return@retryWhen false
+    delay(attempt.delay)
+    true
+}
 
 /**
  * 按 [policy] 执行 [block]：失败且允许重试时先调用 [onRetry]，等待后再执行一次。
@@ -47,16 +84,10 @@ suspend fun <T> withRetry(
         try {
             return block()
         } catch (error: Throwable) {
-            // 用户主动停止生成时，底层连接也可能以 IOException("canceled") 收尾；
-            // 先检查协程状态，确保取消不会被当作网络波动重新拉起。
-            currentCoroutineContext().ensureActive()
-            if (error is CancellationException || retries >= policy.maxRetries || !policy.retryOn(error)) {
-                throw error
-            }
-            retries++
-            val backoff = policy.initialDelay * (1 shl (retries - 1))
-            onRetry(RetryAttempt(error, retries, policy.maxRetries, backoff))
-            delay(backoff)
+            val attempt = policy.nextAttempt(error, retries) ?: throw error
+            retries = attempt.retry
+            onRetry(attempt)
+            delay(attempt.delay)
         }
     }
 }

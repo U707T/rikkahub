@@ -4,9 +4,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import me.rerere.ai.agent.retryWithPolicy
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.CustomBody
 import me.rerere.ai.provider.ProviderManager
@@ -48,6 +50,7 @@ class TranslationHandler(
             )
 
             var messages = listOf(UIMessage.user(prompt))
+            var receivedText = false
             val streamChunkHandler = StreamChunkHandler(model)
 
             providerHandler.streamText(
@@ -62,10 +65,12 @@ class TranslationHandler(
                 val translatedText = messages.lastOrNull()?.toText() ?: ""
 
                 if (translatedText.isNotBlank()) {
-                    onStreamUpdate?.invoke(translatedText)
+                    receivedText = true
                     emit(translatedText)
                 }
             }
+            // 重试后若只有空流，不能把上一次中断的半截译文写入历史。
+            check(receivedText) { "Empty translation response" }
         } else {
             // Use Qwen MT model with special translation options
             val messages = listOf(UIMessage.user(sourceText))
@@ -93,9 +98,12 @@ class TranslationHandler(
             val translatedText = result.message.toText()
 
             if (translatedText.isNotBlank()) {
-                onStreamUpdate?.invoke(translatedText)
                 emit(translatedText)
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }
+        // 每次重收都创建新的消息和分片处理器，替换而非拼接上一次的半截译文。
+        .retryWithPolicy(settings.retryPolicy())
+        .onEach { onStreamUpdate?.invoke(it) }
+        .flowOn(Dispatchers.IO)
 }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.rerere.ai.agent.withRetry
 import me.rerere.common.http.await
 import me.rerere.mediagen.model.MediaGenerationModel
 import me.rerere.mediagen.model.MediaGenerationOutput
@@ -33,6 +34,7 @@ import me.rerere.mediagen.provider.providers.MediaGenerationApiException
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.MEDIA_CREATION_NOTIFICATION_CHANNEL_ID
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.mediaSubmitRetryPolicy
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.files.MediaCreationFiles
 import me.rerere.rikkahub.data.remote.RemoteFileStore
@@ -318,9 +320,8 @@ class MediaCreationService(
         }
         repository.updateRecord(record.id) { it.copy(status = MediaCreationStatus.RUNNING) }
         val request = buildMediaGenerationRequest(record.prompt, record.params, record.inputs, inputUrls, capabilities)
-        return manager.create(setting, model, request).getOrElse {
-            currentCoroutineContext().ensureActive()
-            throw it
+        return withRetry(settingsStore.settingsFlow.value.mediaSubmitRetryPolicy()) {
+            manager.create(setting, model, request).getOrThrow()
         }
     }
 
@@ -350,7 +351,9 @@ class MediaCreationService(
             }.onFailure { error ->
                 failures++
                 Log.w(TAG, "Query $taskId failed ($failures)", error)
-                if (!error.isRetryable() || failures >= MAX_QUERY_FAILURES) throw error
+                if (!settingsStore.settingsFlow.value.networkSetting.enableAutoRetry ||
+                    !error.isRetryable() || failures >= MAX_QUERY_FAILURES
+                ) throw error
             }
             check(Instant.now() < deadline) { context.getString(R.string.media_creation_error_timeout) }
             delay(pollDelay(failures))

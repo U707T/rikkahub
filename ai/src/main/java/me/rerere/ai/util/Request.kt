@@ -13,8 +13,6 @@ import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.ResponseBody
-import okhttp3.internal.http.RealResponseBody
 
 fun List<CustomHeader>.toHeaders(): Headers {
     return Headers.Builder().apply {
@@ -68,13 +66,6 @@ internal suspend fun OkHttpClient.fetchBody(request: Request): String = withCont
             error("Request to ${request.url.encodedPath} failed: ${response.code} $body")
         }
         body
-    }
-}
-
-fun ResponseBody.stringSafe(): String? {
-    return when (this) {
-        is RealResponseBody -> string()
-        else -> null
     }
 }
 

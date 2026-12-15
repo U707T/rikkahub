@@ -2,38 +2,28 @@ package me.rerere.rikkahub.ui.pages.setting.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import me.rerere.ai.agent.RetryAttempt
-import me.rerere.ai.agent.RetryPolicy
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
@@ -46,7 +36,6 @@ import me.rerere.rikkahub.data.datastore.findProvider
 import org.koin.compose.koinInject
 
 private sealed interface ProbeUiState {
-    data object Idle : ProbeUiState
     data object Running : ProbeUiState
     data class Success(val result: ModelProbeResult, val text: String) : ProbeUiState
     data class Failure(val error: Throwable) : ProbeUiState
@@ -56,7 +45,7 @@ private sealed interface ProbeUiState {
 private const val PROBE_TEXT_PREVIEW_LIMIT = 300
 
 /**
- * 单模型测活对话框：显示首字时间、完整回传时间和返回内容，失败时自动重试。
+ * 打开时测一次，显示首字时间、完整回传时间和返回内容。
  *
  * 关闭对话框会取消测活协程，不会留下后台请求。
  */
@@ -67,50 +56,30 @@ fun ModelProbeDialog(
     onDismissRequest: () -> Unit,
 ) {
     val providerManager = koinInject<ProviderManager>()
-    val scope = rememberCoroutineScope()
-    var autoRetry by rememberSaveable { mutableStateOf(true) }
-    var state by remember { mutableStateOf<ProbeUiState>(ProbeUiState.Idle) }
-    var retryAttempt by remember { mutableStateOf<RetryAttempt?>(null) }
-
-    // 退避等待结束后清掉「N 秒后开始」，否则重试请求还在跑时提示会一直挂着
-    LaunchedEffect(retryAttempt) {
-        val attempt = retryAttempt ?: return@LaunchedEffect
-        delay(attempt.delay)
-        retryAttempt = null
-    }
+    var runId by remember { mutableIntStateOf(0) }
+    var state by remember(runId) { mutableStateOf<ProbeUiState>(ProbeUiState.Running) }
 
     fun formatMs(ms: Long): String = "$ms ms"
 
-    fun runProbe() {
+    LaunchedEffect(runId) {
         // 和聊天一致：模型设置了提供商重写时用重写后的配置
         val providerSetting = model.findProvider(listOf(provider)) ?: provider
-        val providerImpl = providerManager.getProviderByType(providerSetting)
-        state = ProbeUiState.Running
-        retryAttempt = null
-        scope.launch {
-            val result = probeModel(
-                provider = providerImpl,
-                providerSetting = providerSetting,
-                model = model,
-                retryPolicy = if (autoRetry) RetryPolicy.NETWORK else RetryPolicy.NONE,
-                onRetry = { attempt -> retryAttempt = attempt },
-            )
-            retryAttempt = null
-            state = result.fold(
-                onSuccess = { probe ->
-                    val text = probe.text.trim()
-                    val preview = if (text.length > PROBE_TEXT_PREVIEW_LIMIT) {
-                        text.take(PROBE_TEXT_PREVIEW_LIMIT) + "…"
-                    } else {
-                        text
-                    }
-                    ProbeUiState.Success(probe, preview)
-                },
-                onFailure = { error ->
-                    ProbeUiState.Failure(error)
-                },
-            )
-        }
+        state = probeModel(
+            provider = providerManager.getProviderByType(providerSetting),
+            providerSetting = providerSetting,
+            model = model,
+        ).fold(
+            onSuccess = { probe ->
+                val text = probe.text.trim()
+                val preview = if (text.length > PROBE_TEXT_PREVIEW_LIMIT) {
+                    text.take(PROBE_TEXT_PREVIEW_LIMIT) + "…"
+                } else {
+                    text
+                }
+                ProbeUiState.Success(probe, preview)
+            },
+            onFailure = { ProbeUiState.Failure(it) },
+        )
     }
 
     val running = state is ProbeUiState.Running
@@ -132,47 +101,11 @@ fun ModelProbeDialog(
                     text = model.displayName.ifBlank { model.modelId },
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = autoRetry,
-                            role = Role.Switch,
-                            enabled = !running,
-                            onValueChange = { autoRetry = it },
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.setting_provider_page_probe_retry_on),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = autoRetry,
-                        onCheckedChange = null,
-                        enabled = !running,
-                    )
-                }
                 when (val current = state) {
-                    ProbeUiState.Idle -> Text(
-                        text = stringResource(R.string.setting_provider_page_probe_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
                     ProbeUiState.Running -> {
                         LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(
-                            text = retryAttempt?.let { attempt ->
-                                stringResource(
-                                    R.string.setting_provider_page_probe_retrying,
-                                    attempt.retry,
-                                    attempt.maxRetries,
-                                    attempt.delay.inWholeSeconds,
-                                )
-                            } ?: stringResource(R.string.setting_provider_page_probe_running),
+                            text = stringResource(R.string.setting_provider_page_probe_running),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -195,16 +128,6 @@ fun ModelProbeDialog(
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        if (probe.retries > 0) {
-                            Text(
-                                text = stringResource(
-                                    R.string.setting_provider_page_probe_retried,
-                                    probe.retries,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -244,16 +167,15 @@ fun ModelProbeDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(stringResource(R.string.cancel))
+            if (!running) {
+                TextButton(onClick = { runId++ }) {
+                    Text(stringResource(R.string.setting_provider_page_probe_again))
+                }
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { runProbe() },
-                enabled = !running,
-            ) {
-                Text(stringResource(R.string.setting_provider_page_test))
+            TextButton(onClick = onDismissRequest) {
+                Text(stringResource(if (running) R.string.cancel else R.string.common_confirm))
             }
         },
     )

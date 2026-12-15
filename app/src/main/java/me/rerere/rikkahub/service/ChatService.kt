@@ -39,6 +39,7 @@ import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.isEmptyInputMessage
+import me.rerere.ai.util.HttpException
 import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.R
@@ -904,21 +905,21 @@ class ChatService(
     private fun logRetry(attempt: RetryAttempt) {
         Log.w(
             TAG,
-            "Provider connection failed, retrying in ${attempt.delay} (${attempt.retry}/${attempt.maxRetries})",
-            attempt.cause,
+            "Provider request failed (${attempt.cause.javaClass.simpleName}), retrying in ${attempt.delay} (${attempt.retry}/${attempt.maxRetries})",
         )
     }
 
     private fun retryStatus(attempt: RetryAttempt): String {
-        val reason = when (attempt.cause) {
-            is UnknownHostException -> R.string.chat_generation_network_unknown_host
-            is SocketTimeoutException -> R.string.chat_generation_network_timeout
-            is ConnectException, is NoRouteToHostException -> R.string.chat_generation_network_unreachable
-            else -> R.string.chat_generation_network_disconnected
+        val reason = when (val cause = attempt.cause) {
+            is HttpException -> "HTTP ${cause.statusCode}"
+            is UnknownHostException -> context.getString(R.string.chat_generation_network_unknown_host)
+            is SocketTimeoutException -> context.getString(R.string.chat_generation_network_timeout)
+            is ConnectException, is NoRouteToHostException -> context.getString(R.string.chat_generation_network_unreachable)
+            else -> context.getString(R.string.chat_generation_network_disconnected)
         }
         return context.getString(
             R.string.chat_generation_network_retrying,
-            context.getString(reason),
+            reason,
             attempt.retry,
             attempt.maxRetries,
         )

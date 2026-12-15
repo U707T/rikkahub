@@ -1277,15 +1277,11 @@
   <string name="setting_provider_page_test_tool_called">已調用：%1$s  參數：%2$s</string>
   <string name="setting_provider_page_test_tool_not_called">工具未被呼叫，回應：%s</string>
   <string name="setting_provider_page_probe">模型測活</string>
-  <string name="setting_provider_page_probe_desc">測量首字與完整回傳時間，失敗自動重試</string>
   <string name="setting_provider_page_probe_empty_response">沒有收到任何資料：位址可能有誤，或閘道回傳了錯誤頁</string>
   <string name="setting_provider_page_probe_failed">測活失敗</string>
   <string name="setting_provider_page_probe_first_token">首字：%s</string>
   <string name="setting_provider_page_probe_no_first_token">未收到內容</string>
   <string name="setting_provider_page_probe_no_text">未回傳內容</string>
-  <string name="setting_provider_page_probe_retried">已重試 %d 次</string>
-  <string name="setting_provider_page_probe_retrying">重試 %1$d/%2$d，%3$d 秒後開始</string>
-  <string name="setting_provider_page_probe_retry_on">失敗自動重試（最多 3 次，網路類錯誤）</string>
   <string name="setting_provider_page_probe_running">測活中…</string>
   <string name="setting_provider_page_probe_timeout">測活逾時：%1$d 秒內沒有收到完整回應</string>
   <string name="setting_provider_page_probe_total">完整回傳：%s</string>
@@ -1301,7 +1297,7 @@
   <string name="setting_files_page_clean_older_than_days">%1$d 天前</string>
   <string name="setting_files_page_clean_range_description">選擇要永久刪除的檔案。此操作無法復原。</string>
   <string name="setting_page_preferences_network_auto_retry">自動重試</string>
-  <string name="setting_page_preferences_network_auto_retry_desc">發生網路錯誤時自動重試模型請求，最多重試 3 次。</string>
+  <string name="setting_page_preferences_network_auto_retry_desc">所有模型遇到暫時性網路或伺服器錯誤時最多重試 3 次。圖片和影片僅在連線失敗時重新提交。測活只請求一次。</string>
   <string name="setting_tts_page_default_playback_speed">預設播放速度</string>
   <string name="setting_tts_page_default_playback_speed_description">在本機套用至每個 TTS 提供者，不變更其合成設定。</string>
   <string name="search_page_scope_current_assistant">目前助手</string>
@@ -1977,4 +1973,5 @@
   <string name="media_creation_page_add_reference_image">新增參考圖片</string>
   <string name="setting_provider_page_remove_provider_override">移除提供商覆寫</string>
   <string name="error_card_copy_message">複製錯誤訊息</string>
+  <string name="setting_provider_page_probe_again">再測一次</string>
 </resources>

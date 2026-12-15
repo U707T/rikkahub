@@ -2,10 +2,12 @@ package me.rerere.rikkahub.data.ai.transformers
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import me.rerere.ai.agent.withRetry
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.Modality
 import me.rerere.ai.provider.Model
@@ -18,6 +20,7 @@ import me.rerere.common.cache.SingleFileCacheStore
 import me.rerere.rikkahub.data.ai.UsageRecorder
 import me.rerere.rikkahub.data.ai.UsageSource
 import me.rerere.rikkahub.data.ai.UsageTag
+import me.rerere.rikkahub.data.ai.retryPolicy
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -96,21 +99,18 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
             get<ProviderManager>().getProviderByType(providerSetting),
             UsageTag(UsageSource.OCR),
         )
-        val result = provider.generateText(
-            providerSetting = providerSetting,
-            messages = listOf(
-                UIMessage.system(settings.ocrPrompt),
-                UIMessage(
-                    role = MessageRole.USER,
-                    parts = listOf(UIMessagePart.Image(part.url))
-                )
-            ),
-            params = TextGenerationParams(
-                model = model,
-                customHeaders = model.customHeaders,
-                customBody = model.customBodies,
-            ),
+        val messages = listOf(
+            UIMessage.system(settings.ocrPrompt),
+            UIMessage(role = MessageRole.USER, parts = listOf(UIMessagePart.Image(part.url))),
         )
+        val params = TextGenerationParams(
+            model = model,
+            customHeaders = model.customHeaders,
+            customBody = model.customBodies,
+        )
+        val result = withRetry(settings.retryPolicy()) {
+            provider.generateText(providerSetting, messages, params)
+        }
         val content = result.message.toText().ifBlank { "[ERROR, OCR failed]" }
         Log.i(TAG, "performOcr: ${content.length} chars")
         val ocrResult = """
@@ -124,6 +124,7 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         cache.put(part.url, ocrResult)
         return ocrResult
     }.getOrElse {
+        if (it is CancellationException) throw it
         "[ERROR, OCR failed: $it]"
     }
 }

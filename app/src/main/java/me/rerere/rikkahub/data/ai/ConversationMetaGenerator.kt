@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.ai
 
 import android.content.Context
+import me.rerere.ai.agent.withRetry
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
@@ -65,22 +66,20 @@ class ConversationMetaGenerator(
         recentMessages: Int,
         source: UsageSource,
     ): String {
-        val result = usageRecorder.wrap(
+        val client = usageRecorder.wrap(
             providerManager.getProviderByType(provider),
             UsageTag(source, conversation.assistantId, conversation.id),
-        ).generateText(
-            providerSetting = provider,
-            messages = listOf(
-                UIMessage.user(
-                    prompt.applyPlaceholders(
-                        "locale" to Locale.getDefault().displayName,
-                        "content" to conversation.currentMessages
-                            .takeLast(recentMessages).joinToString("\n\n") { it.summaryAsText(maxLength = 500) },
-                    )
-                ),
-            ),
-            params = backgroundTextGenerationParams(model, conversation.id, settings.fastModelReasoningLevel),
         )
+        val text = prompt.applyPlaceholders(
+            "locale" to Locale.getDefault().displayName,
+            "content" to conversation.currentMessages
+                .takeLast(recentMessages).joinToString("\n\n") { it.summaryAsText(maxLength = 500) },
+        )
+        val messages = listOf(UIMessage.user(text))
+        val params = backgroundTextGenerationParams(model, conversation.id, settings.fastModelReasoningLevel)
+        val result = withRetry(settings.retryPolicy()) {
+            client.generateText(provider, messages, params)
+        }
         return result.message.toText()
     }
 }

@@ -5,7 +5,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.rerere.ai.agent.RetryPolicy
 import me.rerere.ai.provider.ImageEditParams
+import me.rerere.ai.provider.ImageGenerationParams
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.util.json
@@ -23,6 +25,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.net.ConnectException
+import kotlin.time.Duration
 
 /**
  * OpenRouter 没有 /images/edits，图片编辑要走图像生成接口的 input_references (#1993)
@@ -32,6 +36,39 @@ class OpenAIProviderImageEditTest {
     val tempFolder = TemporaryFolder()
 
     private var captured: Request? = null
+
+    @Test
+    fun `a failed image download never resubmits generation`() = runBlocking {
+        var submissions = 0
+        var downloads = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            if (request.method == "GET") {
+                downloads++
+                throw ConnectException("download failed")
+            }
+            if (++submissions == 1) throw ConnectException("connect failed")
+            val data = """{"data":[{"url":"https://example.invalid/image.png"}]}"""
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(data.toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val params = ImageGenerationParams(
+            model = Model(modelId = "image"),
+            prompt = "test",
+            submitRetry = RetryPolicy.CONNECTION.copy(initialDelay = Duration.ZERO),
+        )
+        val error = runCatching {
+            OpenAIProvider(client).generateImage(ProviderSetting.OpenAI(), params).toList()
+        }.exceptionOrNull()
+        assertTrue(error is ConnectException)
+        assertEquals(2, submissions)
+        assertEquals(1, downloads)
+    }
 
     private val provider = OpenAIProvider(
         OkHttpClient.Builder()

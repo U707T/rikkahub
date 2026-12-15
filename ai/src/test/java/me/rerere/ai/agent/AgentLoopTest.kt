@@ -472,6 +472,14 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `an empty stream cannot finish a step successfully`() = runTest {
+        provider.stream { }
+        val error = runCatching { runToEnd(request(retry = RetryPolicy.NETWORK)) }.exceptionOrNull()
+        assertEquals("Empty model response", error?.message)
+        assertEquals(1, provider.requests.size)
+    }
+
+    @Test
     fun `failures in the collector are not retried as network errors`() = runTest {
         provider.stream {
             text("hello")
