@@ -118,6 +118,14 @@ class ModelProbeTest {
     }
 
     @Test
+    fun `a synthetic finish without data is an empty response`() = runBlocking {
+        val provider = FakeProvider(listOf({ flow { emit(StreamChunk.Finish(finishReason = null)) } }))
+        val result = probeModel(provider, ProviderSetting.OpenAI(), model)
+        assertTrue(result.exceptionOrNull() is ModelProbeEmptyResponseException)
+        assertEquals(1, provider.callsSoFar())
+    }
+
+    @Test
     fun `a transient HTTP error is reported without retrying the probe`() = runBlocking {
         val error = HttpException("HTTP 503", statusCode = 503)
         val provider = FakeProvider(listOf({ flow<StreamChunk> { throw error } }))

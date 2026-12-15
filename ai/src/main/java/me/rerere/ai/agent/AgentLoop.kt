@@ -9,6 +9,7 @@ import kotlinx.serialization.json.put
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.sum
 import me.rerere.ai.provider.TextGenerationParams
+import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.StreamChunkHandler
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
@@ -130,6 +131,8 @@ internal class AgentLoop(
                 var attempt = stepStart
                 var firstChunk: TimeMark? = null
                 request.provider.streamText(request.providerSetting, messages, params).collect { chunk ->
+                    // Decoders can synthesize Finish on EOF even for an empty event stream.
+                    if (firstChunk == null && chunk is StreamChunk.Finish) return@collect
                     try {
                         val mark = firstChunk ?: TimeSource.Monotonic.markNow().also { firstChunk = it }
                         attempt = handler.handle(listOf(attempt), chunk).single()

@@ -88,11 +88,12 @@ private suspend fun collectProbe(
 ): ModelProbeResult {
     val started = TimeSource.Monotonic.markNow()
     var firstTokenMs: Long? = null
-    var chunks = 0
+    var receivedChunk = false
     val text = StringBuilder()
     modelProbeStream(provider, providerSetting, model).collect { chunk ->
         currentCoroutineContext().ensureActive()
-        chunks++
+        // 解码器在空连接关闭时也可能补一个 Finish。
+        if (chunk !is StreamChunk.Finish) receivedChunk = true
         val piece = chunk.textPiece()
         if (piece != null && piece.isNotEmpty()) {
             if (firstTokenMs == null) {
@@ -101,8 +102,7 @@ private suspend fun collectProbe(
             text.append(piece)
         }
     }
-    // 正常结束的流至少有一个分片；一个都没有通常是地址写错或网关返回了错误页
-    if (chunks == 0) throw ModelProbeEmptyResponseException()
+    if (!receivedChunk) throw ModelProbeEmptyResponseException()
     return ModelProbeResult(
         firstTokenMs = firstTokenMs,
         totalMs = started.elapsedNow().inWholeMilliseconds,

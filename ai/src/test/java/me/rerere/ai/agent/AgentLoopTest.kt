@@ -480,6 +480,14 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `a synthetic finish alone does not count as a reply`() = runTest {
+        provider.stream { finish() }
+        val error = runCatching { runToEnd(request(retry = RetryPolicy.NETWORK)) }.exceptionOrNull()
+        assertEquals("Empty model response", error?.message)
+        assertEquals(1, provider.requests.size)
+    }
+
+    @Test
     fun `failures in the collector are not retried as network errors`() = runTest {
         provider.stream {
             text("hello")

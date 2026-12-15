@@ -51,6 +51,8 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-check-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-check-
 
       # 只跑 debug 变体：单测不依赖 release 变体，能省掉一半变异编译时间。
       # app 有 github/play 两个渠道，这里选默认的 github。
