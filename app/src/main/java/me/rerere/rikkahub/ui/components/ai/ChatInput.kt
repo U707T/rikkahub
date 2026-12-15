@@ -142,6 +142,9 @@ fun ChatInput(
     onBeginEditQueuedMessage: (Uuid) -> QueuedMessage? = { null },
     onFinishEditQueuedMessage: (Uuid, List<UIMessagePart>?) -> Unit = { _, _ -> },
     onResumeMessageQueue: () -> Unit = {},
+    canSteer: Boolean = false,
+    onSteerQueuedMessage: (Uuid) -> Unit = {},
+    onSteerSendClick: () -> Unit = {},
     runningBackgroundTasks: Int = 0,
     onShowBackgroundTasks: () -> Unit = {},
     onStartVoiceMode: (() -> Unit)? = null,
@@ -238,6 +241,8 @@ fun ChatInput(
                 onBeginEdit = onBeginEditQueuedMessage,
                 onFinishEdit = onFinishEditQueuedMessage,
                 onResume = onResumeMessageQueue,
+                canSteer = canSteer,
+                onSteer = onSteerQueuedMessage,
             )
             Surface(
                 modifier = Modifier
@@ -361,6 +366,17 @@ fun ChatInput(
                         // 录音中熄屏会截断语音输入；两种情况共用一个，各放一个的话先结束的那个会清掉亮屏标记
                         if (loading || asrState.isRecording) {
                             KeepScreenOn()
+                        }
+
+                        if (canSteer && !state.isEmpty() && !asrState.isRecording) {
+                            TextButton(onClick = onSteerSendClick) {
+                                Icon(
+                                    imageVector = HugeIcons.Zap,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(stringResource(R.string.chat_input_steer))
+                            }
                         }
 
                         AnimatedVisibility(

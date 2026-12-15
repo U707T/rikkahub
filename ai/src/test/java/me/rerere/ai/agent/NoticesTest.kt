@@ -61,6 +61,29 @@ class NoticesTest {
     }
 
     @Test
+    fun `a steering notice becomes a user message with its original parts`() {
+        val image = UIMessagePart.Image("file:///tmp/steer.png")
+        val steering = UIMessagePart.Notice(
+            title = "steered",
+            text = "check this",
+            userParts = listOf(UIMessagePart.Text("check this"), image),
+        )
+        val assistant = UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(tool, steering, UIMessagePart.Text("answer")),
+        )
+
+        val result = listOf(UIMessage.user("hi"), assistant).expandNotices()
+
+        assertEquals(
+            listOf(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.USER, MessageRole.ASSISTANT),
+            result.map { it.role },
+        )
+        assertEquals(listOf(UIMessagePart.Text("check this"), image), result[2].parts)
+        assertTrue(result[2].isSynthetic)
+    }
+
+    @Test
     fun `messages without notices are returned as is`() {
         val assistant = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(tool, UIMessagePart.Text("answer")))
 

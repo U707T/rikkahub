@@ -5,6 +5,7 @@ import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -122,6 +123,53 @@ class ConversationMessagesTest {
 
         assertTrue(tool.isExecuted)
         assertTrue((tool.output.single() as UIMessagePart.Text).text.contains("cancelled"))
+    }
+
+    @Test
+    fun `interrupted tools can be recorded as interrupted instead of cancelled`() {
+        val conversation = conversationOf(
+            UIMessage.user("run it").toMessageNode(),
+            toolReply(ToolApprovalState.Auto).toMessageNode(),
+        )
+
+        val tool = conversation.cancelInterruptedTools(status = "interrupted", error = "stopped").currentMessages
+            .last().getTools().single()
+
+        assertTrue(tool.isExecuted)
+        assertTrue((tool.output.single() as UIMessagePart.Text).text.contains("interrupted"))
+    }
+
+    @Test
+    fun `only an unfinished assistant reply can continue`() {
+        val user = UIMessage.user("hi")
+        val unfinished = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Text("part")), incomplete = true)
+        val completed = UIMessage.assistant("done")
+        val tailTool = UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(
+                UIMessagePart.Tool(
+                    toolCallId = Uuid.random().toString(),
+                    toolName = "workspace_shell",
+                    input = "{}",
+                    output = listOf(UIMessagePart.Text("ok")),
+                )
+            ),
+        )
+
+        assertTrue(conversationOf(user.toMessageNode(), unfinished.toMessageNode()).canContinueGeneration)
+        assertFalse(conversationOf(user.toMessageNode(), completed.toMessageNode()).canContinueGeneration)
+        assertTrue(conversationOf(user.toMessageNode(), tailTool.toMessageNode()).canContinueGeneration)
+        assertFalse(conversationOf(user.toMessageNode()).canContinueGeneration)
+    }
+
+    @Test
+    fun `a reply waiting for tool approval is not offered continue`() {
+        val conversation = conversationOf(
+            UIMessage.user("run it").toMessageNode(),
+            toolReply(ToolApprovalState.Pending).toMessageNode(),
+        )
+
+        assertFalse(conversation.canContinueGeneration)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package me.rerere.ai.agent
 
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 
@@ -25,7 +26,18 @@ fun List<UIMessage>.expandNotices(): List<UIMessage> = flatMap { message ->
         message.parts.forEach { part ->
             if (part is UIMessagePart.Notice) {
                 flush()
-                add(UIMessage.user(part.text).copy(createdAt = message.createdAt, isSynthetic = true))
+                add(
+                    if (part.userParts.isNotEmpty()) {
+                        UIMessage(
+                            role = MessageRole.USER,
+                            parts = part.userParts,
+                            createdAt = message.createdAt,
+                            isSynthetic = true,
+                        )
+                    } else {
+                        UIMessage.user(part.text).copy(createdAt = message.createdAt, isSynthetic = true)
+                    }
+                )
             } else {
                 buffer.add(part)
             }

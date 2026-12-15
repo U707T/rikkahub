@@ -33,6 +33,8 @@ data class UIMessage(
     val lastUsage: TokenUsage? = null,
     // 这条消息累计请求了多少次模型（多轮工具调用共用同一条消息）
     val stepCount: Int? = null,
+    // 这条回复还没有正常完成（被停止、中断，或达到单轮步数上限）；用于提示可以断点续跑
+    val incomplete: Boolean = false,
     val translation: String? = null,
     // 压缩检查点：此消息是它之前全部历史的摘要，组装请求时从最后一个检查点开始取
     val isContextCheckpoint: Boolean = false,

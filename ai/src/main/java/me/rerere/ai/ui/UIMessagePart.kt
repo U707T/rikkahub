@@ -234,5 +234,10 @@ sealed class UIMessagePart {
         val title: String,
         val text: String,
         override var metadata: JsonObject? = null,
+        /**
+         * 用户在生成过程中插队发送的消息内容。非空时这条通知代表一条用户消息，
+         * 请求时按原样拆成 user 消息，界面也按用户气泡展示。
+         */
+        val userParts: List<UIMessagePart> = emptyList(),
     ) : UIMessagePart()
 }

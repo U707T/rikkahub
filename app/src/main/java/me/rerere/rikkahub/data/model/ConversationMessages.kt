@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.model
 
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -93,19 +94,47 @@ internal fun Conversation.withToolApproval(toolCallId: String, approvalState: To
  * 生成被停止时，最后一条消息里还没执行的工具补上取消的结果，否则这条消息之后没法继续发给模型。
  * 没有需要补的工具时返回 null。
  */
-internal fun Conversation.cancelInterruptedTools(): Conversation? {
+internal fun Conversation.cancelInterruptedTools(
+    status: String = "cancelled",
+    error: String = "Generation cancelled by user before tool execution completed.",
+): Conversation? {
     val lastNode = messageNodes.lastOrNull() ?: return null
-    val updatedMessage = lastNode.currentMessage.finishPendingTools(::cancelToolByUser)
+    val updatedMessage = lastNode.currentMessage.finishPendingTools { tool ->
+        cancelTool(tool, status, error)
+    }
     if (updatedMessage === lastNode.currentMessage) return null
     return upsertMessage(lastNode.id, updatedMessage)
 }
 
-private fun cancelToolByUser(tool: UIMessagePart.Tool): UIMessagePart.Tool = tool.copy(
+private fun cancelTool(tool: UIMessagePart.Tool, status: String, error: String): UIMessagePart.Tool = tool.copy(
     output = listOf(
         UIMessagePart.Text(
-            """{"status":"cancelled","error":"Generation cancelled by user before tool execution completed."}"""
+            """{"status":"$status","error":"$error"}"""
         )
     ),
     // 执行到一半被停止的工具，耗时算到取消为止
     finishedAt = tool.finishedAt ?: tool.startedAt?.let { Clock.System.now() },
 )
+
+/**
+ * 这条助手消息是不是一个被中断、可以从断点继续的回复。
+ *
+ * 新回复在生成期间带有 [UIMessage.incomplete] 标记，正常完成时清除；旧会话里已经保存过、
+ * 但停在工具执行完或运行时通知之后的回复，也按可以继续处理。等待审批的工具不算，
+ * 它们走审批流程，继续生成会再次要求审批。
+ */
+internal val UIMessage.canContinueGeneration: Boolean
+    get() {
+        if (role != MessageRole.ASSISTANT || isContextCheckpoint) return false
+        if (getTools().any { it.isPending }) return false
+        if (incomplete) return true
+        return when (val last = parts.lastOrNull()) {
+            is UIMessagePart.Tool -> last.isExecuted
+            is UIMessagePart.Notice -> true
+            else -> false
+        }
+    }
+
+/** 当前分支最后一条是可以继续的助手回复 */
+internal val Conversation.canContinueGeneration: Boolean
+    get() = currentMessages.lastOrNull()?.canContinueGeneration == true

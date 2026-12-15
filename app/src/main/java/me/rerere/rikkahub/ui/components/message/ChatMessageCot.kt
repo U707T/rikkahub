@@ -262,7 +262,13 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
             }
 
             is UIMessagePart.Notice -> {
-                currentThinkingSteps.add(ThinkingStep.NoticeStep(part))
+                if (part.userParts.isNotEmpty()) {
+                    // 用户插队发送的消息按普通用户气泡展示，不放进思考链
+                    flushThinkingSteps()
+                    result.add(MessagePartBlock.ContentBlock(part, index))
+                } else {
+                    currentThinkingSteps.add(ThinkingStep.NoticeStep(part))
+                }
             }
 
             // 只承载 thoughtSignature 等元数据的空文本不显示，也不打断思考块

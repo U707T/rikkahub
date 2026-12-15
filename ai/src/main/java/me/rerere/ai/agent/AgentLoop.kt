@@ -93,10 +93,13 @@ internal class AgentLoop(
         val step = hooks.prepareStep(if (current == null) history else history + current)
         val params = step.params.copy(tools = request.tools)
         // 只带着追加内容创建的消息还没有模型 id
-        val base = current?.let { it.copy(modelId = it.modelId ?: params.model.id) } ?: UIMessage(
+        val base = current?.let {
+            it.copy(modelId = it.modelId ?: params.model.id, incomplete = true)
+        } ?: UIMessage(
             role = MessageRole.ASSISTANT,
             parts = emptyList(),
             modelId = params.model.id,
+            incomplete = true,
         )
         val generated = if (request.stream) {
             stream(step.messages, params, base)
@@ -112,7 +115,11 @@ internal class AgentLoop(
         if (current != null && !current.parts.lastOrNull().isModelsTurn()) return
         val parts = hooks.pendingParts()
         if (parts.isEmpty()) return
-        val base = current ?: UIMessage(role = MessageRole.ASSISTANT, parts = emptyList())
+        val base = current?.copy(incomplete = true) ?: UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = emptyList(),
+            incomplete = true,
+        )
         update(base.copy(parts = base.parts + parts))
     }
 
@@ -241,7 +248,13 @@ internal class AgentLoop(
     }
 
     private suspend fun finish(reason: AgentFinishReason) {
-        events.emit(AgentEvent.Finished(checkNotNull(message), reason))
+        val finished = checkNotNull(message).copy(
+            incomplete = reason != AgentFinishReason.Completed,
+        )
+        message = finished
+        // 完成时清除未完成标记，界面据此判断是否要显示“继续生成”。
+        events.emit(AgentEvent.MessageUpdated(finished))
+        events.emit(AgentEvent.Finished(finished, reason))
     }
 }
 

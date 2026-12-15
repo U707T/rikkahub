@@ -243,6 +243,11 @@ internal fun List<UIMessagePart>.localFileUrls(): Set<String> = buildSet {
                 null
             }
 
+            is UIMessagePart.Notice -> {
+                addAll(part.userParts.localFileUrls())
+                null
+            }
+
             else -> null
         }
         if (url?.startsWith("file://") == true) add(url)
@@ -258,6 +263,7 @@ internal fun UIMessagePart.mapLocalFileUrls(transform: (String) -> String): UIMe
         is UIMessagePart.Video -> copy(url = url.mapped())
         is UIMessagePart.Audio -> copy(url = url.mapped())
         is UIMessagePart.Tool -> copy(output = output.map { it.mapLocalFileUrls(transform) })
+        is UIMessagePart.Notice -> copy(userParts = userParts.map { it.mapLocalFileUrls(transform) })
         else -> this
     }
 }

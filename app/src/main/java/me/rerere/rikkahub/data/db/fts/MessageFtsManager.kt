@@ -218,8 +218,14 @@ private fun nearQuery(text: String): String {
 private fun Char.isAsciiLetterOrDigit(): Boolean = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
 
 private fun UIMessage.extractFtsText(): String =
-    parts.filterIsInstance<UIMessagePart.Text>()
-        .joinToString("\n") { it.text }
+    parts.flatMap { part ->
+        when (part) {
+            is UIMessagePart.Text -> listOf(part.text)
+            is UIMessagePart.Notice -> part.userParts.filterIsInstance<UIMessagePart.Text>().map { it.text }
+            else -> emptyList()
+        }
+    }
+        .joinToString("\n")
         .take(10_000)
         // 落单的代理字符会被 SQLite 和下一个字符拼在一起，存进去的内容和这里算出来的永远对不上
         .replaceLoneSurrogates()

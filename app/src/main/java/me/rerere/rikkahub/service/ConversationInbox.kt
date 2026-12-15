@@ -20,6 +20,8 @@ data class QueuedMessage(
     val parts: List<UIMessagePart>,
     val answer: Boolean = true,
     val isEditing: Boolean = false,
+    /** 正在生成的这一轮在下一个模型请求前取走，作为 user 消息插队发给模型 */
+    val steer: Boolean = false,
     // Optional in-memory observer; null result means the queued message was withdrawn.
     val reply: CompletableDeferred<String?>? = null,
 ) : InboxItem
@@ -75,7 +77,12 @@ class ConversationInbox {
     val state = mutableState.asStateFlow()
 
     @Synchronized
-    fun enqueue(parts: List<UIMessagePart>, answer: Boolean = true, reply: CompletableDeferred<String?>? = null) {
+    fun enqueue(
+        parts: List<UIMessagePart>,
+        answer: Boolean = true,
+        reply: CompletableDeferred<String?>? = null,
+        steer: Boolean = false,
+    ) {
         if (parts.isEmptyInputMessage()) {
             reply?.complete(null)
             return
@@ -84,9 +91,24 @@ class ConversationInbox {
             items = state.value.items + QueuedMessage(
                 parts = parts.toList(),
                 answer = answer,
+                steer = steer,
                 reply = reply,
             ),
         )
+    }
+
+    /** 把排队中的用户输入改成插队发送；已经取走或正在编辑的输入返回 false */
+    @Synchronized
+    fun steer(id: Uuid): Boolean {
+        val message = state.value.messages.find { it.id == id } ?: return false
+        // 语音消息的回复由队列完成时回调，插进当前一轮后没有对应的结果可交还
+        if (message.isEditing || message.steer || message.reply != null) return false
+        mutableState.value = state.value.copy(
+            items = state.value.items.map { item ->
+                if (item.id == id) (item as QueuedMessage).copy(steer = true) else item
+            },
+        )
+        return true
     }
 
     /** 放入一条通知；同一来源已有没发出的通知时原地替换 */
@@ -135,6 +157,30 @@ class ConversationInbox {
         if (notices.isEmpty()) return emptyList()
         mutableState.value = current.copy(items = current.items.filterNot { it is QueuedNotice })
         return notices.map { it.notice }
+    }
+
+    /**
+     * 正在生成的这一轮在下一个模型请求前取走的内容：运行时通知，以及要插队发送的用户输入。
+     * 暂停的队列不取用户输入，避免恢复前把消息带进正在停止的一轮；通知不受暂停影响。
+     * 正在编辑的输入留在队列里。
+     */
+    @Synchronized
+    fun takeNextStepParts(steerPart: (QueuedMessage) -> UIMessagePart): List<UIMessagePart> {
+        val current = state.value
+        val selected = current.items.filter { item ->
+            when (item) {
+                is QueuedNotice -> true
+                is QueuedMessage -> item.steer && !item.isEditing && !current.paused
+            }
+        }
+        if (selected.isEmpty()) return emptyList()
+        mutableState.value = current.copy(items = current.items - selected.toSet())
+        return selected.map { item ->
+            when (item) {
+                is QueuedNotice -> item.notice
+                is QueuedMessage -> steerPart(item)
+            }
+        }
     }
 
     @Synchronized

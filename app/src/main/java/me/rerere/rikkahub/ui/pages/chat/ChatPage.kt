@@ -81,6 +81,7 @@ import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.data.model.isAwaitingToolApproval
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.service.BackgroundShellStatus
 import me.rerere.rikkahub.service.ChatError
@@ -411,6 +412,10 @@ private fun ChatPageContent(
                     onBeginEditQueuedMessage = vm::beginEditQueuedMessage,
                     onFinishEditQueuedMessage = vm::finishEditQueuedMessage,
                     onResumeMessageQueue = vm::resumeMessageQueue,
+                    canSteer = loadingJob != null &&
+                        sessionActivity == SessionActivity.Generating &&
+                        !conversation.isAwaitingToolApproval,
+                    onSteerQueuedMessage = vm::steerQueuedMessage,
                     runningBackgroundTasks = backgroundTasks.count { it.status == BackgroundShellStatus.RUNNING },
                     onShowBackgroundTasks = { showBackgroundTasks = true },
                     loading = loadingJob != null,
@@ -435,6 +440,22 @@ private fun ChatPageContent(
                         } else {
                             chatScrollAnchor.anchorNextUserMessage(conversation.messageNodes)
                             vm.handleMessageSend(inputState.getContents())
+                        }
+                        inputState.clearInput()
+                    },
+                    onSteerSendClick = {
+                        if (currentChatModel == null) {
+                            toaster.show("请先选择模型", type = ToastType.Error)
+                            return@ChatInput
+                        }
+                        if (inputState.isEditing()) {
+                            vm.handleMessageEdit(
+                                parts = inputState.getContents(),
+                                messageId = inputState.editingMessage!!,
+                            )
+                        } else {
+                            chatScrollAnchor.anchorNextUserMessage(conversation.messageNodes)
+                            vm.handleMessageSend(inputState.getContents(), steer = true)
                         }
                         inputState.clearInput()
                     },
@@ -480,6 +501,7 @@ private fun ChatPageContent(
                     chatScrollAnchor.anchorTurnOf(conversation.messageNodes, it.id)
                     vm.regenerateAtMessage(it)
                 },
+                onContinue = vm::continueGeneration,
                 onEdit = {
                     inputState.editingMessage = it.id
                     inputState.setContents(it.parts)

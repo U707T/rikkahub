@@ -373,8 +373,13 @@ class WorkspaceRepository(
     ): WorkspaceCommandResult {
         val workspace = dao.getById(id) ?: error("Workspace not found: $id")
         // runInterruptible 让协程取消转化为线程中断，从而打断阻塞的 Process.waitFor 并杀掉进程
-        return runInterruptible(Dispatchers.IO) {
-            backendOf(workspace).executeCommand(command, cwd, timeoutMillis, stdin)
+        return try {
+            runInterruptible(Dispatchers.IO) {
+                backendOf(workspace).executeCommand(command, cwd, timeoutMillis, stdin)
+            }
+        } catch (e: InterruptedException) {
+            // 取消打断阻塞命令时进程已被杀掉，不能把线程中断当成命令执行失败交给模型
+            throw CancellationException("Command cancelled").also { it.initCause(e) }
         }
     }
 

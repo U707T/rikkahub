@@ -189,8 +189,9 @@ fun ChatExportSheet(
 
     fun export(action: ChatExportAction) {
         if (exporting != null) return
-        // 面板关掉后多选会被清空，这里先把要导出的内容取出来
-        val messages = selectedMessages
+        // 面板关掉后多选会被清空，这里先把要导出的内容取出来。
+        // 插队消息存在助手消息的通知里，导出前先展开成正常的用户消息。
+        val messages = selectedMessages.expandSteeringNoticesForExport()
         val options = exportOptions
         val exportFormat = format
         exporting = action
@@ -387,6 +388,39 @@ private suspend fun writeMarkdownExport(
     val file = context.appTempFolder.resolve(exportFileName(ChatExportFormat.Markdown))
     file.writeText(markdown)
     file
+}
+
+/**
+ * 导出时把插队消息从助手通知里展开成一条独立的用户消息；运行时通知仍然不导出。
+ */
+private fun List<UIMessage>.expandSteeringNoticesForExport(): List<UIMessage> = flatMap { message ->
+    if (message.parts.none { it is UIMessagePart.Notice }) {
+        return@flatMap listOf(message)
+    }
+    buildList {
+        val buffer = mutableListOf<UIMessagePart>()
+        fun flush() {
+            if (buffer.isNotEmpty()) add(message.copy(parts = buffer.toList()))
+            buffer.clear()
+        }
+        message.parts.forEach { part ->
+            when {
+                part is UIMessagePart.Notice && part.userParts.isNotEmpty() -> {
+                    flush()
+                    add(
+                        UIMessage(
+                            role = MessageRole.USER,
+                            parts = part.userParts,
+                            createdAt = message.createdAt,
+                        )
+                    )
+                }
+                part is UIMessagePart.Notice -> Unit
+                else -> buffer.add(part)
+            }
+        }
+        flush()
+    }
 }
 
 private fun buildMarkdownExport(

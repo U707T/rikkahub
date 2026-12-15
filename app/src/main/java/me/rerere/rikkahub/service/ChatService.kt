@@ -61,6 +61,7 @@ import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.canContinueGeneration
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.bindConfig
 import me.rerere.rikkahub.data.model.cancelInterruptedTools
@@ -456,16 +457,47 @@ class ChatService(
         dispatchInbox(conversationId)
     }
 
-    fun sendMessage(conversationId: Uuid, content: List<UIMessagePart>, answer: Boolean = true) {
+    /**
+     * 用户发送一条消息。显式发送表示要继续当前会话：即使队列因为失败或停止处于暂停状态，
+     * 也恢复队列，否则新消息会排在暂停的旧消息后面，之后发送的内容会一直停在队列里。
+     *
+     * [steer] 为 true 且正在生成时，这条消息在下一个模型请求前作为 user 消息插进当前这一轮；
+     * 没有正在生成的轮次时仍按普通消息排队。
+     */
+    fun sendMessage(
+        conversationId: Uuid,
+        content: List<UIMessagePart>,
+        answer: Boolean = true,
+        steer: Boolean = false,
+    ) {
         if (content.isEmptyInputMessage()) return
         val session = sessionManager.getOrCreate(conversationId)
         synchronized(session) {
-            // 没有排队的用户输入时，新消息就是用户要继续的意思；等待中的通知跟着这一轮发出
-            if (session.inbox.state.value.messages.isEmpty()) session.inbox.resume()
-            session.inbox.enqueue(content, answer)
+            session.inbox.resume()
+            session.inbox.enqueue(content, answer, steer = steer && canSteer(session))
             dispatchInbox(conversationId)
         }
     }
+
+    private fun canSteer(session: ConversationSession): Boolean =
+        session.isGenerating &&
+            session.activity.value == SessionActivity.Generating &&
+            !session.state.value.isAwaitingToolApproval
+
+    /** 把排队中的一条用户输入改成插队，在正在生成的这一轮的下一个模型请求前发送 */
+    fun steerQueuedMessage(conversationId: Uuid, messageId: Uuid) {
+        val session = sessionManager.getOrCreate(conversationId)
+        synchronized(session) {
+            if (!canSteer(session)) return
+            session.inbox.steer(messageId)
+        }
+    }
+
+    private fun QueuedMessage.toSteerNotice(parts: List<UIMessagePart>): UIMessagePart.Notice = UIMessagePart.Notice(
+        title = context.getString(R.string.chat_page_steer_notice_title),
+        text = parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text },
+        userParts = parts,
+    )
 
     /** Enqueue immediately; the result belongs to this item even after edits or later turns. */
     fun enqueueVoiceMessage(conversationId: Uuid, text: String): Deferred<String?> {
@@ -521,7 +553,7 @@ class ChatService(
         ) {
             try {
                 ensureInitialized(session)
-                finishInterruptedPendingTools(session)
+                finishInterruptedPendingTools(session, interrupted = true)
 
                 val assistant = settingsStore.awaitLoaded().getStoredAssistantOf(session.state.value)
                 val processedContent = queued.parts.replaceUserRegexes(assistant)
@@ -652,6 +684,33 @@ class ChatService(
         }
     }
 
+    // ---- 从断点继续 ----
+
+    /**
+     * 从被中断/停止的助手回复继续生成。先给未执行的工具补上中断结果，避免续跑时自动重跑
+     * 有副作用的命令；然后接着最后一条助手消息请求模型。显式继续也会恢复暂停的消息队列。
+     */
+    fun continueGeneration(conversationId: Uuid) {
+        val session = sessionManager.getOrCreate(conversationId)
+        synchronized(session) {
+            if (session.getJob() != null || session.state.value.isAwaitingToolApproval) return
+            session.inbox.resume()
+            val job = launchGenerationJob(conversationId = conversationId) {
+                try {
+                    ensureInitialized(session)
+                    if (!session.state.value.canContinueGeneration) return@launchGenerationJob
+                    session.replyMessageId.value = null
+                    finishInterruptedPendingTools(session, interrupted = true)
+                    runTurn(session)
+                    _generationDoneFlow.emit(conversationId)
+                } catch (e: Exception) {
+                    reportFailure(session, e, R.string.error_title_generation)
+                }
+            }
+            session.setJob(job)
+        }
+    }
+
     // ---- 处理工具调用审批 ----
 
     fun handleToolApproval(
@@ -758,7 +817,11 @@ class ChatService(
                         turn = turn,
                         messages = target.history,
                         processingStatus = session.processingStatus,
-                        takePendingParts = session.inbox::takeNotices,
+                        takePendingParts = {
+                            session.inbox.takeNextStepParts { queued ->
+                                queued.toSteerNotice(queued.parts.replaceUserRegexes(turn.assistant))
+                            }
+                        },
                         pauseAfterTools = pause@{ message ->
                             if (!canCompress || compressionUseless) return@pause false
                             // 同一条回复只试一次，压缩失败后接着它写时不再重试
@@ -929,8 +992,20 @@ class ChatService(
         )
     }
 
-    private suspend fun finishInterruptedPendingTools(session: ConversationSession) {
-        session.tryUpdate { it.cancelInterruptedTools() }
+    private suspend fun finishInterruptedPendingTools(
+        session: ConversationSession,
+        interrupted: Boolean = false,
+    ) {
+        session.tryUpdate {
+            it.cancelInterruptedTools(
+                status = if (interrupted) "interrupted" else "cancelled",
+                error = if (interrupted) {
+                    "Generation was interrupted before tool execution completed."
+                } else {
+                    "Generation cancelled by user before tool execution completed."
+                },
+            )
+        }
         session.flush()
     }
 

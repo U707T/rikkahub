@@ -469,6 +469,22 @@ private fun ShellExitStatus(content: JsonElement, style: androidx.compose.ui.tex
         BackgroundTaskStatus(taskId, style)
         return
     }
+    when (content.getStringContent("status")) {
+        "interrupted", "cancelled" -> {
+            Text(
+                text = stringResource(
+                    if (content.getStringContent("status") == "interrupted") {
+                        R.string.tool_ui_shell_interrupted
+                    } else {
+                        R.string.tool_ui_shell_cancelled
+                    }
+                ),
+                style = style,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return
+        }
+    }
     val exitCode = content.int("exitCode")
     val timedOut = content.boolean("timedOut") ?: false
     val ok = !timedOut && exitCode == 0

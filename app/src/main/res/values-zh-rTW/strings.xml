@@ -1186,6 +1186,8 @@
   <string name="tool_ui_shell_default">Shell</string>
   <string name="tool_ui_shell_timeout">timeout</string>
   <string name="tool_ui_shell_exit">exit %s</string>
+  <string name="tool_ui_shell_interrupted">已中斷</string>
+  <string name="tool_ui_shell_cancelled">已取消</string>
   <string name="tool_ui_speaking">說話：%s</string>
   <string name="tool_ui_replay">重播</string>
   <string name="tool_ui_file">文件</string>
@@ -1328,6 +1330,11 @@
   <string name="chat_page_queue_edit_title">編輯佇列中的訊息</string>
   <string name="chat_page_queue_paused_count">佇列已暫停 · %1$d</string>
   <string name="chat_page_queue_pending_count">佇列中 · %1$d</string>
+  <string name="chat_page_queue_steer">插隊</string>
+  <string name="chat_page_queue_steering">插隊中</string>
+  <string name="chat_page_steer_notice_title">插隊訊息</string>
+  <string name="chat_input_steer">插隊</string>
+  <string name="chat_page_continue_generation">繼續生成</string>
   <string name="chat_page_voice_connecting">連線中…</string>
   <string name="chat_page_voice_listening_queued">聆聽中；新的語音將排入佇列</string>
   <string name="chat_page_voice_listening">聆聽中；您說完話後即會傳送訊息</string>

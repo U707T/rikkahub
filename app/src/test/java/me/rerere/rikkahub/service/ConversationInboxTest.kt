@@ -51,6 +51,66 @@ class ConversationInboxTest {
     }
 
     @Test
+    fun `steering input and notices are taken at the next step in inbox order`() {
+        val queue = ConversationInbox()
+        queue.enqueue(text("keep"))
+        queue.post("notice", notice("notice"))
+        queue.enqueue(text("steer me"))
+        val steerId = queue.state.value.messages.last().id
+        assertTrue(queue.steer(steerId))
+
+        val parts = queue.takeNextStepParts { queued ->
+            UIMessagePart.Notice(title = "steer", text = "", userParts = queued.parts)
+        }
+
+        assertEquals(2, parts.size)
+        assertEquals("notice", (parts[0] as UIMessagePart.Notice).title)
+        assertEquals(text("steer me"), (parts[1] as UIMessagePart.Notice).userParts)
+        assertEquals(text("keep"), queue.state.value.messages.single().parts)
+    }
+
+    @Test
+    fun `paused queue holds steering input but a running turn can still take notices`() {
+        val queue = ConversationInbox()
+        queue.enqueue(text("steer me"))
+        val id = queue.state.value.messages.single().id
+        assertTrue(queue.steer(id))
+        queue.pause()
+        queue.post("notice", notice("notice"))
+
+        val parts = queue.takeNextStepParts { queued ->
+            UIMessagePart.Notice(title = "steer", text = "", userParts = queued.parts)
+        }
+
+        assertEquals(listOf("notice"), parts.map { (it as UIMessagePart.Notice).title })
+        assertEquals(text("steer me"), queue.state.value.messages.single().parts)
+        queue.resume()
+        assertEquals(text("steer me"), queue.nextMessage()!!.parts)
+    }
+
+    @Test
+    fun `editing a queued message prevents steering it`() {
+        val queue = ConversationInbox()
+        queue.enqueue(text("first"))
+        val id = queue.state.value.messages.single().id
+        queue.beginEdit(id)
+
+        assertFalse(queue.steer(id))
+        assertFalse(queue.state.value.messages.single().steer)
+    }
+
+    @Test
+    fun `voice messages with reply observers cannot be steered`() {
+        val queue = ConversationInbox()
+        val reply = CompletableDeferred<String?>()
+        queue.enqueue(text("voice"), reply = reply)
+        val id = queue.state.value.messages.single().id
+
+        assertFalse(queue.steer(id))
+        assertFalse(queue.state.value.messages.single().steer)
+    }
+
+    @Test
     fun `tool approval can release reply observers without removing or resuming messages`() = runBlocking {
         val queue = ConversationInbox()
         val reply = CompletableDeferred<String?>()

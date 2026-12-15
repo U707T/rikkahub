@@ -89,6 +89,22 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `incomplete marker clears when the reply completes`() = runTest {
+        provider.stream {
+            text("hello")
+            finish()
+        }
+
+        val events = runToEnd()
+        val updates = events.filterIsInstance<AgentEvent.MessageUpdated>().map { it.message }
+
+        assertTrue(updates.dropLast(1).isNotEmpty())
+        assertTrue(updates.dropLast(1).all { it.incomplete })
+        assertFalse(updates.last().incomplete)
+        assertFalse(events.finished().message.incomplete)
+    }
+
+    @Test
     fun `tool results go back to the model inside the same assistant message`() = runTest {
         val received = mutableListOf<JsonElement>()
         val search = tool("search") { args ->

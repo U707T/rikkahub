@@ -263,6 +263,8 @@ class ChatVM(
 
     fun resumeMessageQueue() = chatService.resumeInbox(_conversationId)
 
+    fun steerQueuedMessage(id: Uuid) = chatService.steerQueuedMessage(_conversationId, id)
+
     // 这个会话启动的后台命令，按启动时间排序
     val backgroundTasks: StateFlow<List<BackgroundShellTask>> = backgroundShellManager.tasks
         .map { tasks -> tasks.values.filter { it.conversationId == _conversationId }.sortedBy { it.startedAt } }
@@ -342,11 +344,15 @@ class ChatVM(
      * @param content 消息内容
      * @param answer 是否触发消息生成，如果为false，则仅添加消息到消息列表中
      */
-    fun handleMessageSend(content: List<UIMessagePart>,answer: Boolean = true) {
+    fun handleMessageSend(
+        content: List<UIMessagePart>,
+        answer: Boolean = true,
+        steer: Boolean = false,
+    ) {
         if (content.isEmptyInputMessage()) return
         analytics.logEvent("ai_send_message", null)
 
-        chatService.sendMessage(_conversationId, content, answer)
+        chatService.sendMessage(_conversationId, content, answer, steer)
     }
 
     fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {
@@ -391,6 +397,11 @@ class ChatVM(
     fun regenerateAtMessage(message: UIMessage) {
         analytics.logEvent("ai_regenerate_at_message", null)
         chatService.regenerateAtMessage(_conversationId, message.id)
+    }
+
+    fun continueGeneration() {
+        analytics.logEvent("ai_continue_generation", null)
+        chatService.continueGeneration(_conversationId)
     }
 
     fun handleToolApproval(

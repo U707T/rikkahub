@@ -1255,6 +1255,8 @@
   <string name="tool_ui_shell_default">Shell</string>
   <string name="tool_ui_shell_timeout">timeout</string>
   <string name="tool_ui_shell_exit">exit %s</string>
+  <string name="tool_ui_shell_interrupted">interrupted</string>
+  <string name="tool_ui_shell_cancelled">cancelled</string>
   <string name="tool_ui_speaking">Speaking: %s</string>
   <string name="tool_ui_replay">Replay</string>
   <string name="tool_ui_file">file</string>
@@ -1356,6 +1358,11 @@
   <string name="chat_page_queue_edit_title">Edit queued message</string>
   <string name="chat_page_queue_paused_count">Queue paused · %1$d</string>
   <string name="chat_page_queue_pending_count">Queued · %1$d</string>
+  <string name="chat_page_queue_steer">Steer</string>
+  <string name="chat_page_queue_steering">Steering</string>
+  <string name="chat_page_steer_notice_title">Steered message</string>
+  <string name="chat_input_steer">Steer</string>
+  <string name="chat_page_continue_generation">Continue generation</string>
   <string name="assistant_page_time_reminder_interval">Time reminder interval</string>
   <string name="assistant_page_time_reminder_interval_label">Interval (minutes)</string>
   <string name="assistant_page_time_reminder_interval_hint">Enter a positive whole number. A reminder is inserted when the message gap exceeds this interval.</string>

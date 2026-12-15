@@ -32,6 +32,31 @@ class UIMessageSerializationTest {
     }
 
     @Test
+    fun `incomplete marker survives serialization and defaults for old messages`() {
+        val message = UIMessage.assistant("working").copy(incomplete = true)
+
+        val decoded = Json.decodeFromString<UIMessage>(Json.encodeToString(message))
+        val legacy = """{"id":"00000000-0000-0000-0000-000000000001","role":"assistant","parts":[]}"""
+
+        assertTrue(decoded.incomplete)
+        assertFalse(Json.decodeFromString<UIMessage>(legacy).incomplete)
+    }
+
+    @Test
+    fun `steering notice payload survives serialization`() {
+        val notice = UIMessagePart.Notice(
+            title = "steered",
+            text = "check this",
+            userParts = listOf(UIMessagePart.Text("check this"), UIMessagePart.Image("file:///tmp/steer.png")),
+        )
+        val message = UIMessage(role = me.rerere.ai.core.MessageRole.ASSISTANT, parts = listOf(notice))
+
+        val decoded = Json.decodeFromString<UIMessage>(Json.encodeToString(message))
+
+        assertEquals(notice, decoded.parts.single())
+    }
+
+    @Test
     fun `messages stored before checkpoints existed decode as ordinary messages`() {
         val legacy = """{"id":"00000000-0000-0000-0000-000000000001","role":"user","parts":[]}"""
 
