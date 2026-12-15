@@ -151,8 +151,8 @@ class ChatService(
             conversation.currentMessages
         }
         val nodeId = when {
-            history.lastOrNull()?.role == MessageRole.ASSISTANT -> nodes[history.lastIndex].id
             regenerateNodeId != null -> regenerateNodeId
+            history.lastOrNull()?.role == MessageRole.ASSISTANT -> nodes[history.lastIndex].id
             else -> Uuid.random()
         }
         return ReplyTarget(history, nodeId)
