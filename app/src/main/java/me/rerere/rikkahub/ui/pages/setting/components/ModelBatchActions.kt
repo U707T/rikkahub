@@ -1,7 +1,5 @@
 package me.rerere.rikkahub.ui.pages.setting.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,15 +17,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Connect
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.ModelProbeStatus
-import me.rerere.rikkahub.ui.components.ui.Tag
-import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.extendColors
 import me.rerere.ui.components.RikkaConfirmDialog
@@ -88,38 +92,41 @@ internal fun ModelBatchActions(
 
 @Composable
 internal fun ModelProbeStatusLine(status: ModelProbeStatus) {
-    when (status) {
-        is ModelProbeStatus.Success -> FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            val first = status.firstTokenMs
-            if (first == null) {
-                Tag(type = TagType.WARNING) { Text(stringResource(R.string.setting_provider_page_probe_no_first_token)) }
-            } else {
-                ProbeTimeTag(stringResource(R.string.setting_provider_page_probe_first_s, first / 1000.0), first, 1000, 3000)
-            }
-            ProbeTimeTag(
-                stringResource(R.string.setting_provider_page_probe_total_s, status.totalMs / 1000.0),
-                status.totalMs, 3000, 10000,
-            )
-        }
-        ModelProbeStatus.Queued -> Tag { Text(stringResource(R.string.setting_provider_page_probe_queued)) }
-        ModelProbeStatus.Running -> Tag(type = TagType.INFO) { Text(stringResource(R.string.setting_provider_page_probe_running)) }
-        ModelProbeStatus.TimedOut -> Tag(type = TagType.ERROR) { Text(stringResource(R.string.setting_provider_page_probe_timed_out)) }
-        ModelProbeStatus.Failed -> Tag(type = TagType.ERROR) { Text(stringResource(R.string.setting_provider_page_probe_failed)) }
-        ModelProbeStatus.Cancelled -> Tag { Text(stringResource(R.string.setting_provider_page_probe_cancelled)) }
+    val style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
+    val neutral = MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = MaterialTheme.extendColors
+    fun latencyColor(ms: Long?, fast: Long, moderate: Long): Color = when {
+        ms == null -> neutral
+        ms <= fast -> colors.green9
+        ms <= moderate -> colors.orange9
+        else -> colors.red8
     }
-}
 
-@Composable
-private fun ProbeTimeTag(label: String, ms: Long, fast: Long, moderate: Long) {
-    val type = when {
-        ms <= fast -> TagType.SUCCESS
-        ms <= moderate -> TagType.WARNING
-        else -> TagType.ERROR
+    if (status is ModelProbeStatus.Success) {
+        val first = status.firstTokenMs
+        val total = status.totalMs
+        val spokenFirst = if (first == null) stringResource(R.string.setting_provider_page_probe_no_first_token)
+        else stringResource(R.string.setting_provider_page_probe_first_s, first / 1000.0)
+        val spokenTotal = stringResource(R.string.setting_provider_page_probe_total_s, total / 1000.0)
+        Text(
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(color = latencyColor(first, 1000, 3000))) { append(first.probeSeconds()) }
+                append('-')
+                withStyle(SpanStyle(color = latencyColor(total, 3000, 10000))) { append(total.probeSeconds()) }
+            },
+            modifier = Modifier.clearAndSetSemantics { contentDescription = "$spokenFirst, $spokenTotal" },
+            style = style.copy(fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
+            maxLines = 1,
+            color = neutral,
+        )
+        return
     }
-    Tag(type = type) {
-        if (type == TagType.SUCCESS) Text(label, color = MaterialTheme.extendColors.green9) else Text(label)
+    val (label, color) = when (status) {
+        ModelProbeStatus.Queued -> R.string.setting_provider_page_probe_queued to neutral
+        ModelProbeStatus.Running -> R.string.setting_provider_page_probe_running to MaterialTheme.colorScheme.primary
+        ModelProbeStatus.TimedOut -> R.string.setting_provider_page_probe_timed_out to MaterialTheme.colorScheme.error
+        ModelProbeStatus.Cancelled -> R.string.setting_provider_page_probe_cancelled to neutral
+        else -> R.string.setting_provider_page_probe_failed to MaterialTheme.colorScheme.error
     }
+    Text(stringResource(label), style = style, color = color)
 }

@@ -14,7 +14,10 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.data.ai.ModelProbeResult
 import me.rerere.rikkahub.data.ai.ModelProbeStatus
 import me.rerere.rikkahub.data.ai.probeModels
+import java.util.Locale
 import kotlin.uuid.Uuid
+
+internal fun Long?.probeSeconds(): String = if (this == null) "∅" else String.format(Locale.ROOT, "%.2f", this / 1000.0)
 
 internal fun ProviderSetting.withoutModels(ids: Set<Uuid>): ProviderSetting =
     copyProvider(models = models.filterNot { it.id in ids })

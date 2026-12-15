@@ -9,6 +9,7 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchState
+import me.rerere.rikkahub.ui.pages.setting.components.probeSeconds
 import me.rerere.rikkahub.ui.pages.setting.components.withoutModels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +21,15 @@ import kotlin.uuid.Uuid
 class ModelProbeBatchTest {
     private val models = List(7) { Model(modelId = "m$it", displayName = "same name") }
     private val ok = Result.success(ModelProbeResult(621, 2380, "preview only"))
+
+    @Test
+    fun `inline times use two decimal seconds and never invent a missing first token`() {
+        assertEquals("0.62-2.38", "${621L.probeSeconds()}-${2380L.probeSeconds()}")
+        assertEquals("1.00", 999L.probeSeconds())
+        assertEquals("0.00", 0L.probeSeconds())
+        assertEquals("600.00", 600000L.probeSeconds())
+        assertEquals("∅", null.probeSeconds())
+    }
 
     @Test
     fun `only unique selected chat models qualify and order follows the list`() {
