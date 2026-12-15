@@ -4,6 +4,7 @@ import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,7 +81,26 @@ class NoticesTest {
             result.map { it.role },
         )
         assertEquals(listOf(UIMessagePart.Text("check this"), image), result[2].parts)
-        assertTrue(result[2].isSynthetic)
+        assertFalse(result[2].isSynthetic)
+    }
+
+    @Test
+    fun `steering notices expand before transforms while runtime notices stay in place`() {
+        val steering = UIMessagePart.Notice(
+            title = "steered",
+            text = "check this",
+            userParts = listOf(UIMessagePart.Text("check this")),
+        )
+        val assistant = UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(steering, notice),
+        )
+
+        val result = listOf(assistant).expandSteeringNotices()
+
+        assertEquals(listOf(MessageRole.USER, MessageRole.ASSISTANT), result.map { it.role })
+        assertFalse(result[0].isSynthetic)
+        assertEquals(listOf(notice), result[1].parts)
     }
 
     @Test

@@ -57,10 +57,11 @@ internal fun unreferencedQueuedAttachmentUrls(
     previous: QueuedMessage,
     conversations: List<Conversation>,
     pendingMessages: List<QueuedMessage>,
+    pendingParts: List<UIMessagePart> = emptyList(),
 ): Set<String> {
     val retainedParts = conversations.flatMap { conversation ->
         conversation.messageNodes.flatMap { node -> node.messages.flatMap { it.parts } }
-    } + pendingMessages.flatMap { it.parts }
+    } + pendingMessages.flatMap { it.parts } + pendingParts
     return previous.parts.localFileUrls() - retainedParts.localFileUrls()
 }
 

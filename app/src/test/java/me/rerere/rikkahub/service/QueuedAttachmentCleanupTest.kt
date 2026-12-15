@@ -149,6 +149,25 @@ class QueuedAttachmentCleanupTest {
     }
 
     @Test
+    fun `an in-flight steering message retains attachments after leaving the queue`() {
+        val previous = QueuedMessage(parts = listOf(image))
+        val steering = UIMessagePart.Notice(
+            title = "steered",
+            text = "",
+            userParts = listOf(image),
+        )
+
+        assertTrue(
+            unreferencedQueuedAttachmentUrls(
+                previous = previous,
+                conversations = emptyList(),
+                pendingMessages = emptyList(),
+                pendingParts = listOf(steering),
+            ).isEmpty()
+        )
+    }
+
+    @Test
     fun `a dequeued message retains attachments before history is saved`() {
         val queue = ConversationInbox()
         queue.enqueue(listOf(image))

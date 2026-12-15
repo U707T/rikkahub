@@ -76,6 +76,7 @@ import me.rerere.rikkahub.data.model.insertContextCheckpoint
 import me.rerere.rikkahub.data.model.isAwaitingToolApproval
 import me.rerere.rikkahub.data.model.lastContextTokens
 import me.rerere.rikkahub.data.model.localFileUrls
+import me.rerere.rikkahub.data.model.regenerateSeedFor
 import me.rerere.rikkahub.data.model.replaceUserRegexes
 import me.rerere.rikkahub.data.model.selectBranch
 import me.rerere.rikkahub.data.model.toMessageNode
@@ -388,9 +389,11 @@ class ChatService(
     // 只删上次落库时引用、这次落库不再引用的文件；只在内存里出现过的文件宁可漏删也不误删
     private fun deleteUnreferencedFiles(previous: Conversation, current: Conversation) {
         val session = sessionManager.get(current.id)
-        val queuedFiles = (session?.inbox?.state?.value?.messages.orEmpty() +
-            listOfNotNull(session?.submittingMessage))
-            .flatMap { it.parts }.localFileUrls().map { it.toUri() }
+        val pendingMessages = session?.inbox?.state?.value?.messages.orEmpty() +
+            listOfNotNull(session?.submittingMessage)
+        val queuedFiles = (pendingMessages.flatMap { it.parts } + session?.pendingSteerParts.orEmpty())
+            .localFileUrls()
+            .map { it.toUri() }
         val retainedFiles = (current.files + queuedFiles).toSet()
         val deletedFiles = previous.files.filter { it !in retainedFiles }
         if (deletedFiles.isNotEmpty()) {
@@ -440,6 +443,7 @@ class ChatService(
                     pendingMessages = currentSessions.flatMap {
                         it.inbox.state.value.messages + listOfNotNull(it.submittingMessage)
                     },
+                    pendingParts = currentSessions.flatMap { it.pendingSteerParts },
                 ) - persistedReferences
                 if (unusedFiles.isNotEmpty()) {
                     filesManager.deleteChatFiles(unusedFiles.map { it.toUri() })
@@ -790,6 +794,12 @@ class ChatService(
             }
 
             var target = replyTargetOf(conversation, regenerateNodeId)
+            if (regenerateNodeId != null) {
+                // 重新生成助手回复时把用户插队的内容作为新分支的开头，避免用户消息随旧回复一起消失
+                conversation.regenerateSeedFor(regenerateNodeId)?.let { seed ->
+                    target = ReplyTarget(target.history + seed, target.nodeId)
+                }
+            }
             // 接着上一条助手消息写时就是它，否则等第一次输出。要在 createContext 之前换掉，
             // 它会挂起也可能失败，期间或失败后不能还指着上一轮的回复
             session.replyMessageId.value = target.continuedMessageId
@@ -820,6 +830,10 @@ class ChatService(
                         takePendingParts = {
                             session.inbox.takeNextStepParts { queued ->
                                 queued.toSteerNotice(queued.parts.replaceUserRegexes(turn.assistant))
+                            }.also { parts ->
+                                if (parts.isNotEmpty()) {
+                                    session.pendingSteerParts = session.pendingSteerParts + parts
+                                }
                             }
                         },
                         pauseAfterTools = pause@{ message ->
@@ -880,6 +894,7 @@ class ChatService(
                     session.processingStatus.value = null
                     // 可能被取消了，或者意外结束，兜底保存
                     val finished = session.finishGeneration()
+                    session.pendingSteerParts = emptyList()
                     // 生成结束：取消 Live Update 通知，后台时发送完成通知
                     appEventBus.emit(
                         AppEvent.ChatGenerationEnded(

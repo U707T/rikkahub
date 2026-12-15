@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.rerere.ai.ui.finishReasoning
+import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.isAwaitingToolApproval
 import java.time.Instant
@@ -214,6 +215,11 @@ class ConversationSession(
     // 从队列取出到写入会话历史之间，附件仍需作为有效引用保留。
     @Volatile
     var submittingMessage: QueuedMessage? = null
+        internal set
+
+    // 插队消息已经从队列取走、还没写进助手消息时，附件仍需作为有效引用保留。
+    @Volatile
+    var pendingSteerParts: List<UIMessagePart> = emptyList()
         internal set
 
     // 原子引用计数

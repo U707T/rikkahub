@@ -10,6 +10,7 @@ import me.rerere.ai.agent.AgentHooks
 import me.rerere.ai.agent.AgentRequest
 import me.rerere.ai.agent.StepRequest
 import me.rerere.ai.agent.expandNotices
+import me.rerere.ai.agent.expandSteeringNotices
 import me.rerere.ai.agent.withRetry
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
@@ -256,7 +257,7 @@ class ChatRequestFactory(
                 add(UIMessage.system(prompt = system).copy(isSynthetic = true))
             }
             addAll(messages.limitContext(assistant.contextMessageLimit).withContinuationHint())
-        }.transforms(
+        }.expandSteeringNotices().transforms(
             transformers = inputTransformers,
             context = context,
             model = turn.model,

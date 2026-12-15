@@ -138,3 +138,21 @@ internal val UIMessage.canContinueGeneration: Boolean
 /** 当前分支最后一条是可以继续的助手回复 */
 internal val Conversation.canContinueGeneration: Boolean
     get() = currentMessages.lastOrNull()?.canContinueGeneration == true
+
+/**
+ * 重新生成助手回复时，把这条回复里的插队消息带进新分支的开头，用户自己发送的内容不能丢。
+ * 运行时通知不属于用户输入，不重复带过去。
+ */
+internal fun Conversation.regenerateSeedFor(nodeId: Uuid): UIMessage? {
+    val message = messageNodes.firstOrNull { it.id == nodeId }?.currentMessage ?: return null
+    if (message.role != MessageRole.ASSISTANT) return null
+    val steering = message.parts
+        .filterIsInstance<UIMessagePart.Notice>()
+        .filter { it.userParts.isNotEmpty() }
+    if (steering.isEmpty()) return null
+    return UIMessage(
+        role = MessageRole.ASSISTANT,
+        parts = steering,
+        createdAt = message.createdAt,
+    )
+}

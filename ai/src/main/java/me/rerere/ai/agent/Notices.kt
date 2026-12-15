@@ -11,6 +11,8 @@ import me.rerere.ai.ui.UIMessagePart
  * `[Tool, Notice, Text]` 变成 助手(tool_use) → user(tool_result) → user(notice) → 助手(text)。
  * 开始新的一轮时取走的 Notice 单独存成 user 消息（见 [UIMessage.isNoticeOnly]）。
  *
+ * 用户插队产生的 Notice（userParts 非空）在输入转换器之前用 [expandSteeringNotices] 展开成普通用户消息。
+ *
  * 由调用方在组装请求时调用，不放进 agent 循环：压缩这类不经过 [runAgent] 的请求也要用，否则请求前缀不一致。
  */
 fun List<UIMessage>.expandNotices(): List<UIMessage> = flatMap { message ->
@@ -26,18 +28,7 @@ fun List<UIMessage>.expandNotices(): List<UIMessage> = flatMap { message ->
         message.parts.forEach { part ->
             if (part is UIMessagePart.Notice) {
                 flush()
-                add(
-                    if (part.userParts.isNotEmpty()) {
-                        UIMessage(
-                            role = MessageRole.USER,
-                            parts = part.userParts,
-                            createdAt = message.createdAt,
-                            isSynthetic = true,
-                        )
-                    } else {
-                        UIMessage.user(part.text).copy(createdAt = message.createdAt, isSynthetic = true)
-                    }
-                )
+                add(message.userMessageFor(part))
             } else {
                 buffer.add(part)
             }
@@ -45,3 +36,43 @@ fun List<UIMessage>.expandNotices(): List<UIMessage> = flatMap { message ->
         flush()
     }
 }
+
+/**
+ * 只展开用户插队产生的通知（带 userParts），运行时通知仍留在原消息里等转换器之后处理。
+ *
+ * 插队内容是用户输入，必须在输入转换器之前展开：文档转文本、图片 OCR、模板和提示词注入
+ * 只处理顶层消息，如果等到请求最后才拆出来，这些转换都会跳过插队消息。
+ */
+fun List<UIMessage>.expandSteeringNotices(): List<UIMessage> = flatMap { message ->
+    if (message.parts.none { it is UIMessagePart.Notice && it.userParts.isNotEmpty() }) {
+        return@flatMap listOf(message)
+    }
+    buildList {
+        val buffer = mutableListOf<UIMessagePart>()
+        fun flush() {
+            if (buffer.isNotEmpty()) add(message.copy(parts = buffer.toList()))
+            buffer.clear()
+        }
+        message.parts.forEach { part ->
+            if (part is UIMessagePart.Notice && part.userParts.isNotEmpty()) {
+                flush()
+                add(message.userMessageFor(part))
+            } else {
+                buffer.add(part)
+            }
+        }
+        flush()
+    }
+}
+
+private fun UIMessage.userMessageFor(part: UIMessagePart.Notice): UIMessage =
+    if (part.userParts.isNotEmpty()) {
+        UIMessage(
+            role = MessageRole.USER,
+            parts = part.userParts,
+            createdAt = createdAt,
+            isSynthetic = false,
+        )
+    } else {
+        UIMessage.user(part.text).copy(createdAt = createdAt, isSynthetic = true)
+    }

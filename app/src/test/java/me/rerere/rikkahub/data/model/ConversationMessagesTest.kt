@@ -173,6 +173,26 @@ class ConversationMessagesTest {
     }
 
     @Test
+    fun `regenerating an assistant reply preserves its steering input as a seed`() {
+        val steer = UIMessagePart.Notice(
+            title = "steered",
+            text = "change direction",
+            userParts = listOf(UIMessagePart.Text("change direction")),
+        )
+        val runtime = UIMessagePart.Notice(title = "runtime", text = "<notice>done</notice>")
+        val assistant = UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(UIMessagePart.Text("old"), steer, runtime),
+        )
+        val conversation = conversationOf(UIMessage.user("hi").toMessageNode(), assistant.toMessageNode())
+
+        val seed = conversation.regenerateSeedFor(conversation.messageNodes.last().id)
+
+        assertEquals(listOf(steer), seed?.parts)
+        assertNull(conversation.regenerateSeedFor(conversation.messageNodes.first().id))
+    }
+
+    @Test
     fun `nothing to cancel returns null`() {
         val conversation = conversationOf(UIMessage.user("hi").toMessageNode(), UIMessage.assistant("done").toMessageNode())
 
