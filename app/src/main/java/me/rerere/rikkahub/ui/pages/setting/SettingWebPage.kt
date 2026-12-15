@@ -65,6 +65,7 @@ import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.plus
 import me.rerere.rikkahub.web.WebServerManager
+import me.rerere.ui.toast.ToastType
 import org.koin.compose.koinInject
 
 @Composable
