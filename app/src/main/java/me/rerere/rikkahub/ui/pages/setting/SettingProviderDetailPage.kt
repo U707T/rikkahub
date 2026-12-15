@@ -152,7 +152,7 @@ import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchActions
 import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchState
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeDialog
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeSettingsDialog
-import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeStatusLine
+import me.rerere.rikkahub.ui.pages.setting.components.ModelProbePanel
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConfigure
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConnectionTestDialog
 import me.rerere.rikkahub.ui.pages.setting.components.SettingProviderQuotaQuery
@@ -1470,7 +1470,6 @@ private fun ModelCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    batch.statuses[model.id]?.let { ModelProbeStatusLine(it) }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1483,7 +1482,17 @@ private fun ModelCard(
                         ModelAbilityTag(model = model)
                     }
                 }
-                if (!batch.selecting && model.type == ModelType.CHAT) {
+                val status = batch.statuses[model.id]
+                if (status != null && model.type == ModelType.CHAT) {
+                    val probeGesture = if (batch.selecting) Modifier else Modifier.combinedClickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.setting_provider_page_probe_again),
+                        onClick = { showProbeDialog = true },
+                        onLongClickLabel = stringResource(R.string.history_page_select),
+                        onLongClick = { batch.toggle(model.id) },
+                    )
+                    ModelProbePanel(status, modifier = probeGesture)
+                } else if (!batch.selecting && model.type == ModelType.CHAT) {
                     val label = stringResource(R.string.setting_provider_page_probe)
                     Tooltip(tooltip = { Text(label) }) {
                         IconButton(onClick = { showProbeDialog = true }) {

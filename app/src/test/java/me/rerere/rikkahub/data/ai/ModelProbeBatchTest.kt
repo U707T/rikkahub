@@ -9,7 +9,9 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchState
+import me.rerere.rikkahub.ui.pages.setting.components.ProbeSpeed
 import me.rerere.rikkahub.ui.pages.setting.components.probeSeconds
+import me.rerere.rikkahub.ui.pages.setting.components.probeSpeed
 import me.rerere.rikkahub.ui.pages.setting.components.withoutModels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,11 +26,22 @@ class ModelProbeBatchTest {
 
     @Test
     fun `inline times use two decimal seconds and never invent a missing first token`() {
-        assertEquals("0.62-2.38", "${621L.probeSeconds()}-${2380L.probeSeconds()}")
-        assertEquals("1.00", 999L.probeSeconds())
-        assertEquals("0.00", 0L.probeSeconds())
-        assertEquals("600.00", 600000L.probeSeconds())
-        assertEquals("∅", null.probeSeconds())
+        assertEquals("0.62s", 621L.probeSeconds())
+        assertEquals("2.38s", 2380L.probeSeconds())
+        assertEquals("1.00s", 999L.probeSeconds())
+        assertEquals("0.00s", 0L.probeSeconds())
+        assertEquals("600.00s", 600000L.probeSeconds())
+        assertEquals("–", null.probeSeconds())
+    }
+
+    @Test
+    fun `first and total have independent inclusive speed thresholds`() {
+        assertEquals(ProbeSpeed.UNKNOWN, null.probeSpeed(1000, 3000))
+        assertEquals(ProbeSpeed.FAST, 1000L.probeSpeed(1000, 3000))
+        assertEquals(ProbeSpeed.MODERATE, 3000L.probeSpeed(1000, 3000))
+        assertEquals(ProbeSpeed.FAST, 3000L.probeSpeed(3000, 10000))
+        assertEquals(ProbeSpeed.MODERATE, 10000L.probeSpeed(3000, 10000))
+        assertEquals(ProbeSpeed.SLOW, 10001L.probeSpeed(3000, 10000))
     }
 
     @Test

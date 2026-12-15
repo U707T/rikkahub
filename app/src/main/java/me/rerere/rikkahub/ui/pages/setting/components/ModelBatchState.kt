@@ -17,7 +17,17 @@ import me.rerere.rikkahub.data.ai.probeModels
 import java.util.Locale
 import kotlin.uuid.Uuid
 
-internal fun Long?.probeSeconds(): String = if (this == null) "∅" else String.format(Locale.ROOT, "%.2f", this / 1000.0)
+internal fun Long?.probeSeconds(): String = if (this == null) "–" else String.format(Locale.ROOT, "%.2fs", this / 1000.0)
+
+// 色条取两项中较慢的等级。
+internal enum class ProbeSpeed { FAST, MODERATE, SLOW, UNKNOWN }
+
+internal fun Long?.probeSpeed(fast: Long, moderate: Long): ProbeSpeed = when {
+    this == null -> ProbeSpeed.UNKNOWN
+    this <= fast -> ProbeSpeed.FAST
+    this <= moderate -> ProbeSpeed.MODERATE
+    else -> ProbeSpeed.SLOW
+}
 
 internal fun ProviderSetting.withoutModels(ids: Set<Uuid>): ProviderSetting =
     copyProvider(models = models.filterNot { it.id in ids })

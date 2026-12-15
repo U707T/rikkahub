@@ -2015,4 +2015,6 @@
   <string name="setting_provider_page_probe_timed_out">Timed out</string>
   <string name="setting_provider_page_probe_first_s">First %1$.2f s</string>
   <string name="setting_provider_page_probe_total_s">Total %1$.2f s</string>
+  <string name="setting_provider_page_probe_first_label">First</string>
+  <string name="setting_provider_page_probe_total_label">Total</string>
 </resources>

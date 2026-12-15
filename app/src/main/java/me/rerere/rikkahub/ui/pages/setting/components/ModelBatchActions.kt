@@ -1,9 +1,20 @@
 package me.rerere.rikkahub.ui.pages.setting.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -16,15 +27,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.rerere.hugeicons.HugeIcons
@@ -91,42 +99,54 @@ internal fun ModelBatchActions(
 }
 
 @Composable
-internal fun ModelProbeStatusLine(status: ModelProbeStatus) {
+internal fun ModelProbePanel(status: ModelProbeStatus, modifier: Modifier = Modifier) {
     val style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
     val neutral = MaterialTheme.colorScheme.onSurfaceVariant
     val colors = MaterialTheme.extendColors
-    fun latencyColor(ms: Long?, fast: Long, moderate: Long): Color = when {
-        ms == null -> neutral
-        ms <= fast -> colors.green9
-        ms <= moderate -> colors.orange9
-        else -> colors.red8
+    fun latencyColor(speed: ProbeSpeed) = when (speed) {
+        ProbeSpeed.FAST -> colors.green8
+        ProbeSpeed.MODERATE -> colors.orange8
+        ProbeSpeed.SLOW -> colors.red8
+        ProbeSpeed.UNKNOWN -> neutral
     }
 
-    if (status is ModelProbeStatus.Success) {
-        val first = status.firstTokenMs
-        val total = status.totalMs
-        val spokenFirst = if (first == null) stringResource(R.string.setting_provider_page_probe_no_first_token)
-        else stringResource(R.string.setting_provider_page_probe_first_s, first / 1000.0)
-        val spokenTotal = stringResource(R.string.setting_provider_page_probe_total_s, total / 1000.0)
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(color = latencyColor(first, 1000, 3000))) { append(first.probeSeconds()) }
-                append('-')
-                withStyle(SpanStyle(color = latencyColor(total, 3000, 10000))) { append(total.probeSeconds()) }
-            },
-            modifier = Modifier.clearAndSetSemantics { contentDescription = "$spokenFirst, $spokenTotal" },
-            style = style.copy(fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
-            maxLines = 1,
-            color = neutral,
-        )
-        return
+    Box(
+        modifier = modifier.widthIn(min = 84.dp).heightIn(min = 48.dp).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (status is ModelProbeStatus.Success) {
+            val first = status.firstTokenMs
+            val total = status.totalMs
+            val spokenFirst = if (first == null) stringResource(R.string.setting_provider_page_probe_no_first_token)
+            else stringResource(R.string.setting_provider_page_probe_first_s, first / 1000.0)
+            val spokenTotal = stringResource(R.string.setting_provider_page_probe_total_s, total / 1000.0)
+            val numbers = style.copy(fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr)
+            val firstSpeed = first.probeSpeed(1000, 3000)
+            val totalSpeed = total.probeSpeed(3000, 10000)
+            Row(
+                modifier = Modifier.height(IntrinsicSize.Min)
+                    .clearAndSetSemantics { contentDescription = "$spokenFirst, $spokenTotal" },
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Spacer(Modifier.width(3.dp).fillMaxHeight().background(latencyColor(maxOf(firstSpeed, totalSpeed)), CircleShape))
+                Column {
+                    Text(stringResource(R.string.setting_provider_page_probe_first_label), style = style, color = neutral)
+                    Text(stringResource(R.string.setting_provider_page_probe_total_label), style = style, color = neutral)
+                }
+                Column {
+                    Text(first.probeSeconds(), style = numbers, maxLines = 1, color = latencyColor(firstSpeed))
+                    Text(total.probeSeconds(), style = numbers, maxLines = 1, color = latencyColor(totalSpeed))
+                }
+            }
+        } else {
+            val (label, color) = when (status) {
+                ModelProbeStatus.Queued -> R.string.setting_provider_page_probe_queued to neutral
+                ModelProbeStatus.Running -> R.string.setting_provider_page_probe_running to MaterialTheme.colorScheme.primary
+                ModelProbeStatus.TimedOut -> R.string.setting_provider_page_probe_timed_out to MaterialTheme.colorScheme.error
+                ModelProbeStatus.Cancelled -> R.string.setting_provider_page_probe_cancelled to neutral
+                else -> R.string.setting_provider_page_probe_failed to MaterialTheme.colorScheme.error
+            }
+            Text(stringResource(label), style = style, color = color)
+        }
     }
-    val (label, color) = when (status) {
-        ModelProbeStatus.Queued -> R.string.setting_provider_page_probe_queued to neutral
-        ModelProbeStatus.Running -> R.string.setting_provider_page_probe_running to MaterialTheme.colorScheme.primary
-        ModelProbeStatus.TimedOut -> R.string.setting_provider_page_probe_timed_out to MaterialTheme.colorScheme.error
-        ModelProbeStatus.Cancelled -> R.string.setting_provider_page_probe_cancelled to neutral
-        else -> R.string.setting_provider_page_probe_failed to MaterialTheme.colorScheme.error
-    }
-    Text(stringResource(label), style = style, color = color)
 }

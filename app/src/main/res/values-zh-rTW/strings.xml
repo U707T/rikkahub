@@ -2012,4 +2012,6 @@
   <string name="setting_provider_page_probe_timed_out">測活逾時</string>
   <string name="setting_provider_page_probe_first_s">首字 %1$.2f 秒</string>
   <string name="setting_provider_page_probe_total_s">完整 %1$.2f 秒</string>
+  <string name="setting_provider_page_probe_first_label">首字</string>
+  <string name="setting_provider_page_probe_total_label">耗時</string>
 </resources>
