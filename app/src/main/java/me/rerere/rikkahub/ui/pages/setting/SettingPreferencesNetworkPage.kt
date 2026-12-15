@@ -55,6 +55,7 @@ import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalToaster
+import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeSettingsDialog
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.plus
 import okhttp3.OkHttpClient
@@ -93,6 +94,18 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
     val toaster = LocalToaster.current
     var proxyTesting by remember { mutableStateOf(false) }
     var showRetrySettings by remember { mutableStateOf(false) }
+    var showProbeSettings by remember { mutableStateOf(false) }
+
+    if (showProbeSettings) {
+        ModelProbeSettingsDialog(
+            globalProbe = settings.networkSetting.modelProbe,
+            onSave = { probe, _ ->
+                vm.updateSettings { it.copy(networkSetting = it.networkSetting.copy(modelProbe = probe)) }
+                showProbeSettings = false
+            },
+            onDismiss = { showProbeSettings = false },
+        )
+    }
 
     if (showRetrySettings) {
         RetrySettingsDialog(
@@ -314,6 +327,15 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
                         supportingContent = {
                             val rules = settings.networkSetting.retrySettings
                             Text(stringResource(R.string.setting_retry_summary, rules.maxRetries, rules.initialDelaySeconds))
+                        },
+                        trailingContent = { Icon(HugeIcons.ArrowRight01, null) },
+                    )
+                    item(
+                        onClick = { showProbeSettings = true },
+                        headlineContent = { Text(stringResource(R.string.setting_provider_page_probe)) },
+                        supportingContent = {
+                            val timeout = settings.networkSetting.modelProbe.timeoutSeconds
+                            Text(stringResource(R.string.setting_probe_global_summary, timeout))
                         },
                         trailingContent = { Icon(HugeIcons.ArrowRight01, null) },
                     )

@@ -2000,4 +2000,7 @@
   <string name="search_detail_http_url">Base URL 或完整搜尋網址</string>
   <string name="search_detail_invalid_endpoint">請檢查網址與所選協定是否相符</string>
   <string name="search_detail_http_token">服務商權杖（API Key）</string>
+  <string name="setting_probe_global">全域模型測試設定</string>
+  <string name="setting_probe_global_summary">全域測試提示詞與逾時 · %1$d 秒</string>
+  <string name="setting_probe_follow_global">使用全域設定</string>
 </resources>

@@ -2004,4 +2004,7 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="search_detail_http_url">Base URL 或完整搜索地址</string>
   <string name="search_detail_invalid_endpoint">请检查地址和所选协议是否匹配</string>
   <string name="search_detail_http_token">服务商令牌（API Key）</string>
+  <string name="setting_probe_global">全局模型测活设置</string>
+  <string name="setting_probe_global_summary">全局测活请求词与超时 · %1$d 秒</string>
+  <string name="setting_probe_follow_global">跟随全局设置</string>
 </resources>

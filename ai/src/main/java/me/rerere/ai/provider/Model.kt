@@ -20,7 +20,15 @@ data class Model(
     // 上下文窗口大小(token)
     val contextLength: Int = 1_000_000,
     val probe: ModelProbeSettings = ModelProbeSettings(),
-)
+    // 3.4.3 也会持久化默认值，只有改过测活参数的旧模型才保留独立设置。
+    val useGlobalProbe: Boolean = probe == ModelProbeSettings(),
+) {
+    fun effectiveProbe(global: ModelProbeSettings): ModelProbeSettings = if (useGlobalProbe) global else probe
+
+    // 首次独立设置从全局值开始，切回独立模式时则恢复之前的自定义值。
+    fun probeForEditing(global: ModelProbeSettings): ModelProbeSettings =
+        if (useGlobalProbe && probe == ModelProbeSettings()) global else probe
+}
 
 @Serializable
 data class ModelProbeSettings(

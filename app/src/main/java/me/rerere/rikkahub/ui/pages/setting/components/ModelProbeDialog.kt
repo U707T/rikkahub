@@ -44,6 +44,9 @@ import me.rerere.rikkahub.data.ai.ModelProbeResult
 import me.rerere.rikkahub.data.ai.ModelProbeTimeoutException
 import me.rerere.rikkahub.data.ai.probeModel
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.ui.switchItem
+import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.ui.components.Tooltip
 import org.koin.compose.koinInject
 
@@ -69,6 +72,7 @@ fun ModelProbeDialog(
     onDismissRequest: () -> Unit,
 ) {
     val providerManager = koinInject<ProviderManager>()
+    val globalProbe = LocalSettings.current.networkSetting.modelProbe
     var runId by remember { mutableIntStateOf(0) }
     var state by remember(runId) { mutableStateOf<ProbeUiState>(ProbeUiState.Running) }
 
@@ -81,6 +85,7 @@ fun ModelProbeDialog(
             provider = providerManager.getProviderByType(providerSetting),
             providerSetting = providerSetting,
             model = model,
+            globalProbe = globalProbe,
         ).fold(
             onSuccess = { probe ->
                 val text = probe.text.trim()
@@ -201,49 +206,75 @@ fun ModelProbeDialog(
 }
 
 @Composable
-internal fun ModelProbeSettingsDialog(model: Model, onSave: (ModelProbeSettings) -> Unit, onDismiss: () -> Unit) {
-    var prompt by remember(model.id) { mutableStateOf(model.probe.prompt) }
-    var timeout by remember(model.id) { mutableStateOf(model.probe.timeoutSeconds.toString()) }
+internal fun ModelProbeSettingsDialog(
+    globalProbe: ModelProbeSettings,
+    onSave: (ModelProbeSettings, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    model: Model? = null,
+) {
+    val initial = model?.probeForEditing(globalProbe) ?: globalProbe
+    var useGlobal by remember(model?.id) { mutableStateOf(model?.useGlobalProbe == true) }
+    var prompt by remember(model?.id) { mutableStateOf(initial.prompt) }
+    var timeout by remember(model?.id) { mutableStateOf(initial.timeoutSeconds.toString()) }
     val validTimeout = timeout.toIntOrNull() in ModelProbeSettings.TIMEOUT_RANGE
     AlertDialog(
         modifier = Modifier.imePadding(),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.setting_provider_page_probe_settings)) },
+        title = {
+            val title = if (model == null) R.string.setting_probe_global else R.string.setting_provider_page_probe_settings
+            Text(stringResource(title))
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(model.displayName.ifBlank { model.modelId }, style = MaterialTheme.typography.titleSmall)
+                if (model != null) {
+                    Text(model.displayName.ifBlank { model.modelId }, style = MaterialTheme.typography.titleSmall)
+                    CardGroup {
+                        switchItem(
+                            checked = useGlobal,
+                            onCheckedChange = { useGlobal = it },
+                            headlineContent = { Text(stringResource(R.string.setting_probe_follow_global)) },
+                        )
+                    }
+                }
                 OutlinedTextField(
-                    value = prompt,
+                    value = if (useGlobal) globalProbe.prompt else prompt,
                     onValueChange = { prompt = it },
                     label = { Text(stringResource(R.string.setting_provider_page_probe_prompt)) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 5,
-                    isError = prompt.isBlank(),
+                    enabled = !useGlobal,
+                    isError = !useGlobal && prompt.isBlank(),
                 )
                 OutlinedTextField(
-                    value = timeout,
+                    value = if (useGlobal) globalProbe.timeoutSeconds.toString() else timeout,
                     onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) timeout = it },
                     label = { Text(stringResource(R.string.setting_provider_page_probe_seconds)) },
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
-                    isError = !validTimeout,
+                    enabled = !useGlobal,
+                    isError = !useGlobal && !validTimeout,
                 )
-                TextButton(onClick = {
-                    val defaults = ModelProbeSettings()
-                    prompt = defaults.prompt
-                    timeout = defaults.timeoutSeconds.toString()
-                }) { Text(stringResource(R.string.setting_model_page_reset_to_default)) }
+                if (!useGlobal) {
+                    TextButton(onClick = {
+                        val defaults = ModelProbeSettings()
+                        prompt = defaults.prompt
+                        timeout = defaults.timeoutSeconds.toString()
+                    }) { Text(stringResource(R.string.setting_model_page_reset_to_default)) }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = prompt.isNotBlank() && validTimeout,
-                onClick = { onSave(ModelProbeSettings(prompt, timeout.toInt())) },
+                enabled = useGlobal || (prompt.isNotBlank() && validTimeout),
+                onClick = {
+                    val probe = if (useGlobal && model != null) model.probe else ModelProbeSettings(prompt, timeout.toInt())
+                    onSave(probe, useGlobal)
+                },
             ) { Text(stringResource(R.string.common_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

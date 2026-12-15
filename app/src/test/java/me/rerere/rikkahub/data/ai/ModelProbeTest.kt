@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelProbeSettings
 import me.rerere.ai.provider.Provider
@@ -56,10 +57,56 @@ class ModelProbeTest {
     }
 
     @Test
+    fun `old defaults follow global settings while custom probes keep their configuration`() {
+        val global = ModelProbeSettings("global", 14)
+        val oldDefault = Json.decodeFromString<Model>("""{"probe":{"prompt":"hello","timeoutSeconds":90}}""")
+        val oldCustom = Json.decodeFromString<Model>("""{"probe":{"prompt":"custom","timeoutSeconds":90}}""")
+        val oldTimeout = Json.decodeFromString<Model>("""{"probe":{"prompt":"hello","timeoutSeconds":2}}""")
+        assertEquals(global, Json.decodeFromString<Model>("{}").effectiveProbe(global))
+        assertEquals(global, oldDefault.effectiveProbe(global))
+        assertEquals(ModelProbeSettings("custom", 90), oldCustom.effectiveProbe(global))
+        assertEquals(ModelProbeSettings("hello", 2), oldTimeout.effectiveProbe(global))
+        val independent = model.copy(useGlobalProbe = false)
+        val restored = Json.decodeFromString<Model>(Json.encodeToString(independent))
+        assertEquals(ModelProbeSettings(), restored.effectiveProbe(global))
+    }
+
+    @Test
+    fun `following global settings preserves the last independent probe across restarts`() {
+        val global = ModelProbeSettings("global", 14)
+        val custom = ModelProbeSettings("custom", 25)
+        assertEquals(global, model.probeForEditing(global))
+        val following = model.copy(probe = custom, useGlobalProbe = true)
+        val restored = Json.decodeFromString<Model>(Json.encodeToString(following))
+        assertEquals(global, restored.effectiveProbe(global))
+        assertEquals(custom, restored.probeForEditing(global))
+        assertEquals(custom, restored.copy(useGlobalProbe = false).effectiveProbe(global))
+    }
+
+    @Test
+    fun `inherited prompt and deadline apply at request time without retrying`() = runBlocking {
+        val provider = FakeProvider(listOf(
+            { flow { delay(2_000) } },
+            { flow { emit(StreamChunk.TextDelta(id = "1", text = "ok")) } },
+        ))
+        val settings = ProviderSetting.OpenAI()
+        val global = ModelProbeSettings("global", 1)
+        val failure = probeModel(provider, settings, model, globalProbe = global).exceptionOrNull()
+        assertTrue(failure is ModelProbeTimeoutException)
+        assertEquals(1L, (failure as ModelProbeTimeoutException).timeout.inWholeSeconds)
+        assertEquals("global", provider.prompt)
+        assertEquals(1, provider.calls)
+        probeModel(provider, settings, model, globalProbe = global.copy(prompt = "changed")).getOrThrow()
+        assertEquals("changed", provider.prompt)
+        assertEquals(2, provider.calls)
+    }
+
+    @Test
     fun `each model uses its own prompt and deadline without retrying`() = runBlocking {
-        val custom = model.copy(probe = ModelProbeSettings("reply OK", 1))
+        val custom = model.copy(probe = ModelProbeSettings("reply OK", 1), useGlobalProbe = false)
         val provider = FakeProvider(listOf({ flow { delay(2_000) } }))
-        val failure = probeModel(provider, ProviderSetting.OpenAI(), custom).exceptionOrNull()
+        val global = ModelProbeSettings("global", 3)
+        val failure = probeModel(provider, ProviderSetting.OpenAI(), custom, globalProbe = global).exceptionOrNull()
         assertTrue(failure is ModelProbeTimeoutException)
         assertEquals(1L, (failure as ModelProbeTimeoutException).timeout.inWholeSeconds)
         assertEquals("reply OK", provider.prompt)

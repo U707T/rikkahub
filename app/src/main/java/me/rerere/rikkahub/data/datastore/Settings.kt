@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import me.rerere.ai.agent.RetrySettings
 import me.rerere.ai.core.ReasoningLevel
+import me.rerere.ai.provider.ModelProbeSettings
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
 import me.rerere.mediagen.provider.MediaGenerationProviderSetting
@@ -112,6 +113,7 @@ data class NetworkSetting(
     val proxyPassword: String = "",
     val enableAutoRetry: Boolean = true,
     val retrySettings: RetrySettings = RetrySettings(),
+    val modelProbe: ModelProbeSettings = ModelProbeSettings(),
 )
 
 @Serializable

@@ -2003,4 +2003,7 @@
   <string name="search_detail_http_url">Base URL or full search URL</string>
   <string name="search_detail_invalid_endpoint">Check the URL and selected protocol</string>
   <string name="search_detail_http_token">Provider token (API key)</string>
+  <string name="setting_probe_global">Global model test settings</string>
+  <string name="setting_probe_global_summary">Default prompt and timeout · %1$d s</string>
+  <string name="setting_probe_follow_global">Use global settings</string>
 </resources>

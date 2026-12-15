@@ -43,12 +43,15 @@ suspend fun probeModel(
     provider: Provider<ProviderSetting>,
     providerSetting: ProviderSetting,
     model: Model,
-    timeout: Duration = model.probe.timeoutSeconds.coerceIn(ModelProbeSettings.TIMEOUT_RANGE).seconds,
+    timeout: Duration? = null,
+    globalProbe: ModelProbeSettings = ModelProbeSettings(),
 ): Result<ModelProbeResult> {
+    val probe = model.effectiveProbe(globalProbe)
+    val deadline = timeout ?: probe.timeoutSeconds.coerceIn(ModelProbeSettings.TIMEOUT_RANGE).seconds
     return try {
-        val result = withTimeoutOrNull(timeout) {
-            collectProbe(provider, providerSetting, model)
-        } ?: return Result.failure(ModelProbeTimeoutException(timeout))
+        val result = withTimeoutOrNull(deadline) {
+            collectProbe(provider, providerSetting, model, probe.prompt)
+        } ?: return Result.failure(ModelProbeTimeoutException(deadline))
         Result.success(result)
     } catch (error: CancellationException) {
         throw error
@@ -58,15 +61,16 @@ suspend fun probeModel(
     }
 }
 
-suspend fun modelProbeStream(
+private suspend fun modelProbeStream(
     provider: Provider<ProviderSetting>,
     providerSetting: ProviderSetting,
     model: Model,
+    prompt: String,
 ): Flow<StreamChunk> = provider.streamText(
     providerSetting = providerSetting,
     messages = listOf(
         UIMessage.system("You are a helpful assistant."),
-        UIMessage.user(model.probe.prompt.ifBlank { ModelProbeSettings().prompt }),
+        UIMessage.user(prompt.ifBlank { ModelProbeSettings().prompt }),
     ),
     params = TextGenerationParams(
         model = model,
@@ -80,12 +84,13 @@ private suspend fun collectProbe(
     provider: Provider<ProviderSetting>,
     providerSetting: ProviderSetting,
     model: Model,
+    prompt: String,
 ): ModelProbeResult {
     val started = TimeSource.Monotonic.markNow()
     var firstTokenMs: Long? = null
     var receivedChunk = false
     val text = StringBuilder()
-    modelProbeStream(provider, providerSetting, model).collect { chunk ->
+    modelProbeStream(provider, providerSetting, model, prompt).collect { chunk ->
         currentCoroutineContext().ensureActive()
         // 解码器在空连接关闭时也可能补一个 Finish。
         if (chunk !is StreamChunk.Finish) receivedChunk = true

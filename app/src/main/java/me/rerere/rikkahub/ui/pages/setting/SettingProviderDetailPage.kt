@@ -134,6 +134,7 @@ import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.components.ui.longPressReorder
 import me.rerere.rikkahub.ui.components.ui.rememberShareSheetState
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.useEditState
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomBodies
@@ -1455,8 +1456,9 @@ private fun ModelCard(
     if (showProbeSettings) {
         ModelProbeSettingsDialog(
             model = model,
-            onSave = { probe ->
-                onEdit(model.copy(probe = probe))
+            globalProbe = LocalSettings.current.networkSetting.modelProbe,
+            onSave = { probe, useGlobal ->
+                onEdit(model.copy(probe = probe, useGlobalProbe = useGlobal))
                 showProbeSettings = false
             },
             onDismiss = { showProbeSettings = false },

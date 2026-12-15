@@ -7,6 +7,7 @@ import kotlinx.serialization.descriptors.elementNames
 import me.rerere.ai.agent.RetryError
 import me.rerere.ai.agent.RetrySettings
 import me.rerere.ai.core.ReasoningLevel
+import me.rerere.ai.provider.ModelProbeSettings
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
 import me.rerere.mediagen.provider.MediaGenerationProviderSetting
@@ -138,6 +139,7 @@ private val SAMPLE = Settings(
     networkSetting = NetworkSetting(
         userAgent = "agent",
         retrySettings = RetrySettings(allErrors = true, overrides = mapOf(RetryError.AUTH to 0, RetryError.EMPTY to 2)),
+        modelProbe = ModelProbeSettings("reply OK", 15),
     ),
     favoriteModels = listOf(id(30)),
     chatModelId = id(1),
