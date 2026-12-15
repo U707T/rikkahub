@@ -34,7 +34,6 @@ import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.util.KeyRoulette
 import me.rerere.ai.util.configureReferHeaders
 import me.rerere.ai.util.json
-import me.rerere.ai.util.logRequestBody
 import me.rerere.ai.util.mergeCustomBody
 import me.rerere.ai.util.mergeCustomHeaders
 import me.rerere.common.http.await
@@ -48,8 +47,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-
-private const val TAG = "OpenAIProvider"
 
 class OpenAIProvider(
     private val client: OkHttpClient,
@@ -209,8 +206,6 @@ class OpenAIProvider(
             }
                 .mergeCustomBody(params.customBody)
         )
-
-        logRequestBody(TAG, "generateImage") { requestBody.toString() }
 
         val request = Request.Builder()
             .url("${providerSetting.baseUrl}/images/generations")

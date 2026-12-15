@@ -65,9 +65,10 @@ class OpenAIProviderImageEditTest {
         val error = runCatching {
             OpenAIProvider(client).generateImage(ProviderSetting.OpenAI(), params).toList()
         }.exceptionOrNull()
-        assertTrue(error is ConnectException)
-        assertEquals(2, submissions)
-        assertEquals(1, downloads)
+        assertEquals("generation attempts (${error?.javaClass?.name})", 2, submissions)
+        assertEquals("download attempts", 1, downloads)
+        assertTrue("expected failed download, got ${error?.javaClass?.name}", error is ConnectException)
+        assertEquals("download failed", error?.message)
     }
 
     private val provider = OpenAIProvider(
