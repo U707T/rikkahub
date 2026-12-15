@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelProbeSettings
 import me.rerere.ai.provider.ProviderManager
@@ -41,8 +42,10 @@ import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.ModelProbeEmptyResponseException
 import me.rerere.rikkahub.data.ai.ModelProbeResult
+import me.rerere.rikkahub.data.ai.ModelProbeStatus
 import me.rerere.rikkahub.data.ai.ModelProbeTimeoutException
 import me.rerere.rikkahub.data.ai.probeModel
+import me.rerere.rikkahub.data.ai.toProbeStatus
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.switchItem
@@ -59,15 +62,30 @@ private sealed interface ProbeUiState {
 /** 结果区最多显示的字符数，超出部分加省略号，避免超长回答把对话框撑成小说 */
 private const val PROBE_TEXT_PREVIEW_LIMIT = 300
 
+internal suspend fun ProviderManager.probeConfiguredModel(
+    provider: ProviderSetting,
+    model: Model,
+    globalProbe: ModelProbeSettings,
+): Result<ModelProbeResult> = try {
+    // 和聊天一致：模型设置了提供商重写时用重写后的配置。
+    val effective = model.findProvider(listOf(provider)) ?: provider
+    probeModel(getProviderByType(effective), effective, model, globalProbe = globalProbe)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
+}
+
 /**
  * 打开时测一次，显示首字时间、完整回传时间和返回内容。
  *
  * 关闭对话框会取消测活协程，不会留下后台请求。
  */
 @Composable
-fun ModelProbeDialog(
+internal fun ModelProbeDialog(
     provider: ProviderSetting,
     model: Model,
+    onResult: (ModelProbeStatus) -> Unit,
     onSettings: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
@@ -79,14 +97,9 @@ fun ModelProbeDialog(
     fun formatMs(ms: Long): String = "$ms ms"
 
     LaunchedEffect(runId) {
-        // 和聊天一致：模型设置了提供商重写时用重写后的配置
-        val providerSetting = model.findProvider(listOf(provider)) ?: provider
-        state = probeModel(
-            provider = providerManager.getProviderByType(providerSetting),
-            providerSetting = providerSetting,
-            model = model,
-            globalProbe = globalProbe,
-        ).fold(
+        val result = providerManager.probeConfiguredModel(provider, model, globalProbe)
+        onResult(result.toProbeStatus())
+        state = result.fold(
             onSuccess = { probe ->
                 val text = probe.text.trim()
                 val preview = if (text.length > PROBE_TEXT_PREVIEW_LIMIT) {

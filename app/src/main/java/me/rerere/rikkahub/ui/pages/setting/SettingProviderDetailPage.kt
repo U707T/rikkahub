@@ -1,11 +1,13 @@
 package me.rerere.rikkahub.ui.pages.setting
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
@@ -31,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +44,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
@@ -60,6 +65,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,9 +76,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,6 +109,7 @@ import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Connect
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.DragDropHorizontal
 import me.rerere.hugeicons.stroke.FloppyDisk
 import me.rerere.hugeicons.stroke.Package01
 import me.rerere.hugeicons.stroke.Refresh01
@@ -110,6 +119,7 @@ import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.hugeicons.stroke.Tools
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.account.preserveCredential
+import me.rerere.rikkahub.data.ai.probeTargets
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
 import me.rerere.rikkahub.ui.components.ai.ModelAbilityTag
 import me.rerere.rikkahub.ui.components.ai.ModelModalityTag
@@ -131,7 +141,6 @@ import me.rerere.rikkahub.ui.components.ui.SiliconFlowPowerByIcon
 import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
-import me.rerere.rikkahub.ui.components.ui.longPressReorder
 import me.rerere.rikkahub.ui.components.ui.rememberShareSheetState
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
@@ -139,11 +148,16 @@ import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.useEditState
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomBodies
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomHeaders
+import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchActions
+import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchState
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeDialog
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeSettingsDialog
+import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeStatusLine
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConfigure
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConnectionTestDialog
 import me.rerere.rikkahub.ui.pages.setting.components.SettingProviderQuotaQuery
+import me.rerere.rikkahub.ui.pages.setting.components.probeConfiguredModel
+import me.rerere.rikkahub.ui.pages.setting.components.withoutModels
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.extendColors
 import me.rerere.rikkahub.utils.UiState
@@ -186,6 +200,12 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     val navController = LocalNavController.current
     val provider = settings.providers.find { it.id == id } ?: return
     val pager = rememberPagerState { ProviderDetailTab.entries.size }
+    val batch = remember(id) { ModelBatchState() }
+    BackHandler(enabled = batch.selecting, onBack = batch::exit)
+    LaunchedEffect(pager.settledPage) {
+        if (pager.settledPage != ProviderDetailTab.MODELS.ordinal) batch.exit()
+    }
+    LaunchedEffect(provider.models) { batch.reconcile(provider.models) }
     val toaster = LocalToaster.current
     val context = LocalContext.current
 
@@ -214,7 +234,11 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    BackButton()
+                    if (batch.selecting) {
+                        IconButton(onClick = batch::exit) {
+                            Icon(HugeIcons.Cancel01, stringResource(R.string.history_page_exit_selection))
+                        }
+                    } else BackButton()
                 },
                 colors = CustomColors.topBarColors,
                 title = {
@@ -222,13 +246,24 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AutoAIIcon(provider.name, modifier = Modifier.size(22.dp))
-                        Text(text = provider.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (batch.selecting) {
+                            Text(stringResource(R.string.history_page_selected_count, batch.selected.size))
+                        } else {
+                            AutoAIIcon(provider.name, modifier = Modifier.size(22.dp))
+                            Text(text = provider.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 },
                 actions = {
-                    // 账号型提供商离开账号就没法用，不提供分享
-                    if (provider !is ProviderSetting.Account) {
+                    if (batch.selecting) {
+                        TextButton(enabled = !batch.running, onClick = { batch.toggleAll(provider.models) }) {
+                            val label = if (batch.selected.size == provider.models.size) {
+                                R.string.setting_provider_page_deselect_models
+                            } else R.string.chat_page_select_all
+                            Text(stringResource(label))
+                        }
+                    } else if (provider !is ProviderSetting.Account) {
+                        // 账号型提供商离开账号就没法用，不提供分享
                         val shareSheetState = rememberShareSheetState()
                         ShareSheet(shareSheetState)
                         IconButton(
@@ -280,9 +315,19 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                     }
 
                     ProviderDetailTab.MODELS -> {
-                        SettingProviderModelPage(
-                            provider = provider,
-                            onEdit = onEdit
+                        ModelList(
+                            providerSetting = provider,
+                            onUpdateProvider = onEdit,
+                            batch = batch,
+                            onDeleteModels = { ids ->
+                                vm.updateSettings { latest ->
+                                    latest.copy(providers = latest.providers.map { current ->
+                                        if (current.id == id) {
+                                            current.withoutModels(ids)
+                                        } else current
+                                    })
+                                }
+                            },
                         )
                     }
 
@@ -448,17 +493,6 @@ private fun SettingProviderConfigPage(
 }
 
 @Composable
-private fun SettingProviderModelPage(
-    provider: ProviderSetting,
-    onEdit: (ProviderSetting) -> Unit
-) {
-    ModelList(
-        providerSetting = provider,
-        onUpdateProvider = onEdit
-    )
-}
-
-@Composable
 private fun SettingProviderAdvancedPage(
     provider: ProviderSetting,
     onEdit: (ProviderSetting) -> Unit
@@ -483,9 +517,13 @@ private fun SettingProviderAdvancedPage(
 @Composable
 private fun ModelList(
     providerSetting: ProviderSetting,
-    onUpdateProvider: (ProviderSetting) -> Unit
+    onUpdateProvider: (ProviderSetting) -> Unit,
+    batch: ModelBatchState,
+    onDeleteModels: (Set<Uuid>) -> Unit,
 ) {
     val providerManager = koinInject<ProviderManager>()
+    val scope = rememberCoroutineScope()
+    val globalProbe = LocalSettings.current.networkSetting.modelProbe
     // 增删、排序已添加的模型不影响远端列表，去掉 models 再作为 key，避免每次编辑都重新请求
     val listKey = remember(providerSetting) { providerSetting.copyProvider(models = emptyList()) }
     var refreshCount by remember { mutableIntStateOf(0) }
@@ -538,40 +576,53 @@ private fun ModelList(
                     ) { isDragging ->
                         ModelCard(
                             model = item,
-                            onDelete = {
-                                onUpdateProvider(providerSetting.delModel(item))
-                            },
+                            batch = batch,
+                            onDelete = { onDeleteModels(setOf(item.id)) },
                             onEdit = { editedModel ->
+                                if (editedModel != item) batch.statuses.remove(item.id)
                                 onUpdateProvider(providerSetting.editModel(editedModel))
                             },
                             parentProvider = providerSetting,
-                            modifier = longPressReorder(isDragging),
+                            modifier = Modifier.scale(if (isDragging) 0.95f else 1f),
+                            dragHandle = Modifier.draggableHandle(enabled = !batch.selecting),
                         )
                     }
                 }
             }
         }
-        HorizontalFloatingToolbar(
-            expanded = expanded,
-            colors = CustomColors.floatingToolbarColors,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = -ScreenOffset),
-        ) {
-            AddModelButton(
-                remoteModels = remoteModels,
-                onRefresh = { refreshCount++ },
-                selectedModels = providerSetting.models,
-                onAddModel = {
-                    onUpdateProvider(providerSetting.addModel(it))
+        val toolbar = Modifier.align(Alignment.BottomCenter).offset(y = -ScreenOffset)
+        if (batch.selecting) {
+            val targets = remember(providerSetting.models, batch.selected) {
+                providerSetting.models.probeTargets(batch.selected)
+            }
+            ModelBatchActions(
+                batch = batch,
+                probeCount = targets.size,
+                onProbe = {
+                    batch.start(scope, targets) { model ->
+                        providerManager.probeConfiguredModel(providerSetting, model, globalProbe)
+                    }
                 },
-                onRemoveModel = {
-                    onUpdateProvider(providerSetting.delModel(it))
-                },
-                expanded = expanded,
-                parentProvider = providerSetting,
-                onUpdateProvider = onUpdateProvider
+                onDelete = onDeleteModels,
+                modifier = toolbar,
             )
+        } else {
+            HorizontalFloatingToolbar(
+                expanded = expanded,
+                colors = CustomColors.floatingToolbarColors,
+                modifier = toolbar,
+            ) {
+                AddModelButton(
+                    remoteModels = remoteModels,
+                    onRefresh = { refreshCount++ },
+                    selectedModels = providerSetting.models,
+                    onAddModel = { onUpdateProvider(providerSetting.addModel(it)) },
+                    onRemoveModel = { onUpdateProvider(providerSetting.delModel(it)) },
+                    expanded = expanded,
+                    parentProvider = providerSetting,
+                    onUpdateProvider = onUpdateProvider
+                )
+            }
         }
     }
 }
@@ -1277,6 +1328,8 @@ private fun ModelContextLengthSelector(
 @Composable
 private fun ModelCard(
     model: Model,
+    batch: ModelBatchState,
+    dragHandle: Modifier,
     modifier: Modifier = Modifier,
     onDelete: () -> Unit,
     onEdit: (Model) -> Unit,
@@ -1370,84 +1423,101 @@ private fun ModelCard(
         }
     }
 
+    val selected = model.id in batch.selected
+    val gesture = if (batch.selecting) {
+        Modifier.toggleable(
+            value = selected,
+            enabled = !batch.running,
+            role = Role.Checkbox,
+            onValueChange = { batch.toggle(model.id) },
+        )
+    } else {
+        Modifier.combinedClickable(
+            onClick = { dialogState.open(model.copy()) },
+            onLongClickLabel = stringResource(R.string.history_page_select),
+            onLongClick = { batch.toggle(model.id) },
+        )
+    }
     Card(
-        onClick = { dialogState.open(model.copy()) },
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = CustomColors.listItemColors.containerColor
+            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+            else CustomColors.listItemColors.containerColor,
         ),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = MaterialTheme.shapes.small,
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(gesture)
+                    .heightIn(min = 88.dp)
+                    .padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                AutoAIIcon(
-                    name = model.modelId,
-                    modifier = Modifier.size(36.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = model.displayName,
-                    style = MaterialTheme.typography.titleSmallEmphasized,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (model.providerOverwrite != null) {
-                        Tag(type = TagType.INFO) {
-                            Text(
-                                model.providerOverwrite?.javaClass?.simpleName ?: model.providerOverwrite?.name
-                                ?: "ProviderOverwrite"
-                            )
-                        }
+                if (batch.selecting) {
+                    Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.size(36.dp))
+                } else {
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
+                        AutoAIIcon(name = model.modelId, modifier = Modifier.size(36.dp))
                     }
-                    ModelTypeTag(model = model)
-                    ModelModalityTag(model = model)
-                    ModelAbilityTag(model = model)
                 }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ItemActionMenu(
-                    actions = listOfNotNull(
-                        if (model.type == ModelType.CHAT) {
-                            ItemAction(
-                                text = stringResource(R.string.setting_provider_page_probe_settings),
-                                icon = HugeIcons.Settings03,
-                                onClick = { showProbeSettings = true },
-                            )
-                        } else null,
-                        ItemAction(
-                            text = stringResource(R.string.delete),
-                            icon = HugeIcons.Delete01,
-                            destructive = true,
-                            onClick = { showDeleteDialog = true },
-                        ),
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = model.displayName.ifBlank { model.modelId },
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                )
-                // 测活发送一条聊天消息，不适用于图片和向量模型。
-                if (model.type == ModelType.CHAT) {
+                    batch.statuses[model.id]?.let { ModelProbeStatusLine(it) }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        model.providerOverwrite?.let { provider ->
+                            Tag(type = TagType.INFO) { Text(provider.javaClass.simpleName) }
+                        }
+                        ModelTypeTag(model = model)
+                        ModelModalityTag(model = model)
+                        ModelAbilityTag(model = model)
+                    }
+                }
+                if (!batch.selecting && model.type == ModelType.CHAT) {
                     val label = stringResource(R.string.setting_provider_page_probe)
                     Tooltip(tooltip = { Text(label) }) {
                         IconButton(onClick = { showProbeDialog = true }) {
                             Icon(HugeIcons.Connect, contentDescription = label, modifier = Modifier.size(20.dp))
                         }
                     }
+                }
+            }
+            // 拖动手柄与长按选择的命中区域互不重叠。
+            if (!batch.selecting) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = HugeIcons.DragDropHorizontal,
+                        contentDescription = stringResource(R.string.setting_provider_page_reorder_model),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = dragHandle.size(width = 48.dp, height = 40.dp).padding(vertical = 10.dp),
+                    )
+                    ItemActionMenu(
+                        actions = listOfNotNull(
+                            if (model.type == ModelType.CHAT) {
+                                ItemAction(
+                                    text = stringResource(R.string.setting_provider_page_probe_settings),
+                                    icon = HugeIcons.Settings03,
+                                    onClick = { showProbeSettings = true },
+                                )
+                            } else null,
+                            ItemAction(
+                                text = stringResource(R.string.delete),
+                                icon = HugeIcons.Delete01,
+                                destructive = true,
+                                onClick = { showDeleteDialog = true },
+                            ),
+                        )
+                    )
                 }
             }
         }
@@ -1469,6 +1539,7 @@ private fun ModelCard(
         ModelProbeDialog(
             provider = parentProvider,
             model = model,
+            onResult = { batch.statuses[model.id] = it },
             onSettings = {
                 showProbeDialog = false
                 showProbeSettings = true

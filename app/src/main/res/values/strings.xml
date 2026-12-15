@@ -2006,4 +2006,13 @@
   <string name="setting_probe_global">Global model test settings</string>
   <string name="setting_probe_global_summary">Default prompt and timeout · %1$d s</string>
   <string name="setting_probe_follow_global">Use global settings</string>
+  <string name="setting_provider_page_reorder_model">Drag to reorder model</string>
+  <string name="setting_provider_page_delete_selected">Remove %1$d selected models from this provider? This cannot be undone.</string>
+  <string name="setting_provider_page_probe_selected">Test (%1$d)</string>
+  <string name="setting_provider_page_probe_progress">Tested %1$d/%2$d</string>
+  <string name="setting_provider_page_probe_queued">Queued</string>
+  <string name="setting_provider_page_probe_cancelled">Cancelled</string>
+  <string name="setting_provider_page_probe_timed_out">Timed out</string>
+  <string name="setting_provider_page_probe_first_s">First %1$.2f s</string>
+  <string name="setting_provider_page_probe_total_s">Total %1$.2f s</string>
 </resources>

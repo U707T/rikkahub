@@ -2003,4 +2003,13 @@
   <string name="setting_probe_global">全域模型測試設定</string>
   <string name="setting_probe_global_summary">全域測試提示詞與逾時 · %1$d 秒</string>
   <string name="setting_probe_follow_global">使用全域設定</string>
+  <string name="setting_provider_page_reorder_model">拖曳調整模型順序</string>
+  <string name="setting_provider_page_delete_selected">確定從此供應商刪除選取的 %1$d 個模型嗎？此操作無法復原。</string>
+  <string name="setting_provider_page_probe_selected">測活（%1$d）</string>
+  <string name="setting_provider_page_probe_progress">已測 %1$d/%2$d</string>
+  <string name="setting_provider_page_probe_queued">排隊中</string>
+  <string name="setting_provider_page_probe_cancelled">已取消</string>
+  <string name="setting_provider_page_probe_timed_out">測活逾時</string>
+  <string name="setting_provider_page_probe_first_s">首字 %1$.2f 秒</string>
+  <string name="setting_provider_page_probe_total_s">完整 %1$.2f 秒</string>
 </resources>
