@@ -3,6 +3,7 @@ package me.rerere.rikkahub.data.datastore
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import me.rerere.ai.agent.RetrySettings
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
@@ -87,6 +88,16 @@ data class Settings(
     val backupReminderConfig: BackupReminderConfig = BackupReminderConfig(),
     val sponsorAlertDismissedAt: Int = 0,
 ) {
+    // 选择按下标存储；调整列表时跟随服务 ID，删除当前服务后回退到第一项。
+    fun withSearchServices(services: List<SearchServiceOptions>): Settings {
+        if (services.isEmpty()) return this
+        val selectedId = searchServices.getOrNull(searchServiceSelected)?.id
+        return copy(
+            searchServices = services,
+            searchServiceSelected = services.indexOfFirst { it.id == selectedId }.coerceAtLeast(0),
+        )
+    }
+
     companion object {
         // 构造一个用于初始化的settings, 但它不能用于保存，防止使用初始值存储
         fun dummy() = Settings(init = true)
@@ -100,6 +111,7 @@ data class NetworkSetting(
     val proxyUsername: String = "",
     val proxyPassword: String = "",
     val enableAutoRetry: Boolean = true,
+    val retrySettings: RetrySettings = RetrySettings(),
 )
 
 @Serializable

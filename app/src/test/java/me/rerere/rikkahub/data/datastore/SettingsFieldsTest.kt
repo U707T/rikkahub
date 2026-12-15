@@ -4,6 +4,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.descriptors.elementNames
+import me.rerere.ai.agent.RetryError
+import me.rerere.ai.agent.RetrySettings
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
@@ -25,6 +27,20 @@ import org.junit.Test
 import kotlin.uuid.Uuid
 
 class SettingsFieldsTest {
+    @Test
+    fun `search selection follows the provider across additions moves and removals`() {
+        val (first, selected) = SAMPLE.searchServices
+        val custom = SearchServiceOptions.CustomHttpOptions()
+        val added = SAMPLE.withSearchServices(listOf(custom, first, selected))
+        assertEquals(2, added.searchServiceSelected)
+        val moved = added.withSearchServices(listOf(first, selected, custom))
+        assertEquals(1, moved.searchServiceSelected)
+        assertEquals(0, moved.withSearchServices(listOf(selected, custom)).searchServiceSelected)
+        val fallback = moved.withSearchServices(listOf(first, custom))
+        assertEquals(0, fallback.searchServiceSelected)
+        assertEquals(fallback, fallback.withSearchServices(emptyList()))
+    }
+
     @OptIn(ExperimentalSerializationApi::class)
     @Test
     fun `every settings property has exactly one field`() {
@@ -119,7 +135,10 @@ private val SAMPLE = Settings(
     customThemes = listOf(CustomTheme(id = "theme", name = "Theme")),
     developerMode = true,
     displaySetting = DisplaySetting(userNickname = "me"),
-    networkSetting = NetworkSetting(userAgent = "agent"),
+    networkSetting = NetworkSetting(
+        userAgent = "agent",
+        retrySettings = RetrySettings(allErrors = true, overrides = mapOf(RetryError.AUTH to 0, RetryError.EMPTY to 2)),
+    ),
     favoriteModels = listOf(id(30)),
     chatModelId = id(1),
     fastModelId = id(2),
@@ -145,7 +164,7 @@ private val SAMPLE = Settings(
     assistantTags = listOf(Tag(id = id(7), name = "tag")),
     searchServices = listOf(
         SearchServiceOptions.BingLocalOptions(id = id(21)),
-        SearchServiceOptions.BingLocalOptions(id = id(22)),
+        SearchServiceOptions.CustomHttpOptions(id = id(22), name = "Custom"),
     ),
     searchCommonOptions = SearchCommonOptions(resultSize = 3),
     searchServiceSelected = 1,

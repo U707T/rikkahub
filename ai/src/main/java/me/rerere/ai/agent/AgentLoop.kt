@@ -15,6 +15,7 @@ import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.finishReasoning
+import me.rerere.ai.ui.isEmptyUIMessage
 import me.rerere.ai.util.json
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -24,7 +25,7 @@ import kotlin.time.TimeSource
 // 输出为空的工具会被当成没执行过，之后每一步都会再执行一次，所以换成占位文本
 private const val EMPTY_TOOL_OUTPUT = "(no output)"
 
-private class StreamChunkHandlingException(override val cause: Throwable) : RuntimeException(cause)
+internal class StreamChunkHandlingException(override val cause: Throwable) : RuntimeException(cause)
 
 internal class AgentLoop(
     private val request: AgentRequest,
@@ -144,7 +145,8 @@ internal class AgentLoop(
                         throw StreamChunkHandlingException(e)
                     }
                 }
-                val start = checkNotNull(firstChunk) { "Empty model response" }
+                val start = firstChunk ?: throw EmptyModelResponseException()
+                if (attempt.parts.drop(stepStart.parts.size).isEmptyUIMessage()) throw EmptyModelResponseException()
                 attempt.withStepStats(base, start.elapsedNow())
             }
         } catch (e: StreamChunkHandlingException) {
@@ -161,7 +163,9 @@ internal class AgentLoop(
         var requestMark = TimeSource.Monotonic.markNow()
         val result = withRetry(request.retry, onRetry = { events.emit(AgentEvent.Retrying(it)) }) {
             requestMark = TimeSource.Monotonic.markNow()
-            request.provider.generateText(request.providerSetting, messages, params)
+            request.provider.generateText(request.providerSetting, messages, params).also {
+                if (it.message.parts.isEmptyUIMessage()) throw EmptyModelResponseException()
+            }
         }
         val requestTime = requestMark.elapsedNow()
         // 和流式一样只追加 part，不并进之前步骤的文本或推理里，否则 newPartsFrom 之后就不全是这一步的内容了。

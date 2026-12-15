@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -57,6 +59,7 @@ import me.rerere.rikkahub.utils.plus
 import me.rerere.search.DoubaoSearchMode
 import me.rerere.search.KimiSearchService
 import me.rerere.search.SearchCommonOptions
+import me.rerere.search.SearchProtocol
 import me.rerere.search.SearchResult
 import me.rerere.search.SearchService
 import me.rerere.search.SearchServiceOptions
@@ -74,14 +77,13 @@ fun SettingSearchDetailPage(
     val nav = LocalNavController.current
 
     val service = settings.searchServices.find { it.id == serviceId } ?: return
-    val serviceIndex = settings.searchServices.indexOf(service)
-    var options by remember(service) { mutableStateOf(service) }
+    var options by remember(serviceId) { mutableStateOf(service) }
 
     fun save(updated: SearchServiceOptions) {
         options = updated
-        val newServices = settings.searchServices.toMutableList()
-        newServices[serviceIndex] = updated
-        vm.updateSettings { it.copy(searchServices = newServices) }
+        vm.updateSettings { latest ->
+            latest.copy(searchServices = latest.searchServices.map { if (it.id == serviceId) updated else it })
+        }
     }
 
     Scaffold(
@@ -97,9 +99,9 @@ fun SettingSearchDetailPage(
                     if (settings.searchServices.size > 1) {
                         IconButton(
                             onClick = {
-                                val newServices = settings.searchServices.toMutableList()
-                                newServices.removeAt(serviceIndex)
-                                vm.updateSettings { it.copy(searchServices = newServices) }
+                                vm.updateSettings { latest ->
+                                    latest.withSearchServices(latest.searchServices.filterNot { it.id == serviceId })
+                                }
                                 nav.popBackStack()
                             }
                         ) {
@@ -155,10 +157,12 @@ fun SettingSearchDetailPage(
             }
 
             item("test") {
-                SearchTestSection(
-                    options = options,
-                    commonOptions = settings.searchCommonOptions
-                )
+                key(options, settings.searchCommonOptions) {
+                    SearchTestSection(
+                        options = options,
+                        commonOptions = settings.searchCommonOptions
+                    )
+                }
             }
         }
     }
@@ -171,6 +175,7 @@ private fun SearchServiceOptionsEditor(
     onUpdateOptions: (SearchServiceOptions) -> Unit
 ) {
     when (options) {
+        is SearchServiceOptions.CustomHttpOptions -> CustomHttpOptions(options, onUpdateOptions)
         is SearchServiceOptions.TavilyOptions -> {
             TavilyOptions(options) { onUpdateOptions(it) }
         }
@@ -236,6 +241,58 @@ private fun SearchServiceOptionsEditor(
 }
 
 @Composable
+private fun CustomHttpOptions(
+    options: SearchServiceOptions.CustomHttpOptions,
+    onUpdate: (SearchServiceOptions.CustomHttpOptions) -> Unit,
+) {
+    OutlinedTextField(
+        value = options.name,
+        onValueChange = { onUpdate(options.copy(name = it)) },
+        label = { Text(stringResource(R.string.search_detail_name)) },
+        placeholder = { Text(stringResource(R.string.search_detail_custom_search_placeholder)) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+    )
+    FormItem(label = { Text(stringResource(R.string.search_detail_protocol)) }) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SearchProtocol.entries.forEachIndexed { index, protocol ->
+                SegmentedButton(
+                    shape = SegmentedButtonDefaults.itemShape(index, SearchProtocol.entries.size),
+                    selected = options.protocol == protocol,
+                    onClick = { onUpdate(options.copy(protocol = protocol)) },
+                ) { Text(protocol.name) }
+            }
+        }
+    }
+    val endpoint = options.protocol.endpoint(options.baseUrl)
+    OutlinedTextField(
+        value = options.baseUrl,
+        onValueChange = { onUpdate(options.copy(baseUrl = it.trim())) },
+        label = { Text(stringResource(R.string.search_detail_http_url)) },
+        placeholder = { Text("https://example.com/${options.protocol.name.lowercase()}/search") },
+        supportingText = {
+            when {
+                endpoint != null -> Text(endpoint.toString())
+                options.baseUrl.isNotBlank() -> Text(stringResource(R.string.search_detail_invalid_endpoint))
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        isError = options.baseUrl.isNotBlank() && endpoint == null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+    )
+    OutlinedTextField(
+        value = options.apiKey,
+        onValueChange = { onUpdate(options.copy(apiKey = it.trim())) },
+        label = { Text(stringResource(R.string.search_detail_http_token)) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+    )
+}
+
+@Composable
 private fun SearchTestSection(
     options: SearchServiceOptions,
     commonOptions: SearchCommonOptions
@@ -244,6 +301,8 @@ private fun SearchTestSection(
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Result<SearchResult>?>(null) }
     val scope = rememberCoroutineScope()
+    val configured = options !is SearchServiceOptions.CustomHttpOptions ||
+        (options.protocol.endpoint(options.baseUrl) != null && options.apiKey.isNotBlank())
 
     Card(
         colors = CardDefaults.cardColors(
@@ -289,7 +348,7 @@ private fun SearchTestSection(
                             }
                         }
                     },
-                    enabled = query.isNotBlank() && !testing
+                    enabled = configured && query.isNotBlank() && !testing
                 ) {
                     if (testing) {
                         CircularProgressIndicator(
@@ -307,6 +366,9 @@ private fun SearchTestSection(
 
             result?.let { res ->
                 res.onSuccess { searchResult ->
+                    if (searchResult.items.isEmpty() && searchResult.answer.isNullOrBlank()) {
+                        Text(stringResource(R.string.search_page_no_results))
+                    }
                     searchResult.answer?.let { answer ->
                         Text(
                             text = answer,

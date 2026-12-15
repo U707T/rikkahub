@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import me.rerere.ai.agent.EmptyModelResponseException
 import me.rerere.ai.agent.retryWithPolicy
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.CustomBody
@@ -70,7 +71,7 @@ class TranslationHandler(
                 }
             }
             // 重试后若只有空流，不能把上一次中断的半截译文写入历史。
-            check(receivedText) { "Empty translation response" }
+            if (!receivedText) throw EmptyModelResponseException("Empty translation response")
         } else {
             // Use Qwen MT model with special translation options
             val messages = listOf(UIMessage.user(sourceText))
@@ -97,9 +98,8 @@ class TranslationHandler(
             )
             val translatedText = result.message.toText()
 
-            if (translatedText.isNotBlank()) {
-                emit(translatedText)
-            }
+            if (translatedText.isBlank()) throw EmptyModelResponseException("Empty translation response")
+            emit(translatedText)
         }
     }
         // 每次重收都创建新的消息和分片处理器，替换而非拼接上一次的半截译文。

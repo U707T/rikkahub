@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.ai.agent.AgentEvent
 import me.rerere.ai.agent.AgentFinishReason
+import me.rerere.ai.agent.EmptyModelResponseException
 import me.rerere.ai.agent.RetryAttempt
 import me.rerere.ai.agent.runAgent
 import me.rerere.ai.core.MessageRole
@@ -87,6 +88,7 @@ import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.FolderRepository
 import me.rerere.rikkahub.web.BadRequestException
 import me.rerere.rikkahub.web.NotFoundException
+import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
@@ -911,11 +913,13 @@ class ChatService(
 
     private fun retryStatus(attempt: RetryAttempt): String {
         val reason = when (val cause = attempt.cause) {
-            is HttpException -> "HTTP ${cause.statusCode}"
+            is HttpException -> cause.statusCode?.let { "HTTP $it" } ?: context.getString(R.string.setting_retry_other)
+            is EmptyModelResponseException -> context.getString(R.string.setting_retry_empty)
             is UnknownHostException -> context.getString(R.string.chat_generation_network_unknown_host)
             is SocketTimeoutException -> context.getString(R.string.chat_generation_network_timeout)
             is ConnectException, is NoRouteToHostException -> context.getString(R.string.chat_generation_network_unreachable)
-            else -> context.getString(R.string.chat_generation_network_disconnected)
+            is IOException -> context.getString(R.string.chat_generation_network_disconnected)
+            else -> context.getString(R.string.setting_retry_other)
         }
         return context.getString(
             R.string.chat_generation_network_retrying,

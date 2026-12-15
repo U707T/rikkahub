@@ -52,6 +52,7 @@ interface SearchService<T : SearchServiceOptions> {
         @Suppress("UNCHECKED_CAST")
         fun <T : SearchServiceOptions> getService(options: T): SearchService<T> {
             return when (options) {
+                is SearchServiceOptions.CustomHttpOptions -> CustomHttpSearchService
                 is SearchServiceOptions.TavilyOptions -> TavilySearchService
                 is SearchServiceOptions.ExaOptions -> ExaSearchService
                 is SearchServiceOptions.ZhipuOptions -> ZhipuSearchService
@@ -160,6 +161,7 @@ sealed class SearchServiceOptions {
 
         val TYPES = mapOf(
             BingLocalOptions::class to "Bing",
+            CustomHttpOptions::class to "Custom HTTP",
             RikkaHubOptions::class to "RikkaHub",
             ZhipuOptions::class to "智谱",
             DoubaoOptions::class to "豆包",
@@ -185,6 +187,7 @@ sealed class SearchServiceOptions {
         /** 新建各类型的默认配置，避免依赖 kotlin-reflect 调用构造函数 */
         val FACTORIES: Map<KClass<out SearchServiceOptions>, () -> SearchServiceOptions> = mapOf(
             BingLocalOptions::class to { BingLocalOptions() },
+            CustomHttpOptions::class to { CustomHttpOptions() },
             RikkaHubOptions::class to { RikkaHubOptions() },
             ZhipuOptions::class to { ZhipuOptions() },
             DoubaoOptions::class to { DoubaoOptions() },
@@ -206,6 +209,21 @@ sealed class SearchServiceOptions {
             KimiOptions::class to { KimiOptions() },
             CustomJsOptions::class to { CustomJsOptions() },
         )
+    }
+
+    @Serializable
+    @SerialName("custom_http")
+    data class CustomHttpOptions(
+        override val id: Uuid = Uuid.random(),
+        val name: String = "",
+        val baseUrl: String = "",
+        val apiKey: String = "",
+        val protocol: SearchProtocol = SearchProtocol.Tavily,
+    ) : SearchServiceOptions() {
+        override val displayName: String
+            get() = name.ifBlank { "HTTP · $protocol" }
+
+        override fun toString(): String = "CustomHttpOptions(id=$id, protocol=$protocol)"
     }
 
     @Serializable
@@ -422,6 +440,7 @@ enum class DoubaoSearchMode {
 
 internal suspend fun Call.await(): Response {
     return suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
         enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) {

@@ -171,7 +171,7 @@ object TavilySearchService : SearchService<SearchServiceOptions.TavilyOptions> {
 
     @Serializable
     data class SearchResponse(
-        val query: String,
+        val query: String = "",
         val followUpQuestions: String? = null,
         val answer: String? = null,
         val images: List<String> = emptyList(),
@@ -183,7 +183,7 @@ object TavilySearchService : SearchService<SearchServiceOptions.TavilyOptions> {
         val title: String,
         val url: String,
         val content: String,
-        val score: Double,
+        val score: Double = 0.0,
         val rawContent: String? = null
     )
 

@@ -488,6 +488,29 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `empty reply can be retried explicitly`() = runTest {
+        provider.stream { finish() }
+        provider.stream {
+            text("done")
+            finish()
+        }
+        val retry = RetrySettings(overrides = mapOf(RetryError.EMPTY to 1)).policy()
+        val events = runToEnd(request(retry = retry))
+        assertEquals(listOf("done"), events.finished().message.texts())
+        assertEquals(2, provider.requests.size)
+    }
+
+    @Test
+    fun `non streaming blank replies use the same empty response rule`() = runTest {
+        provider.result(UIMessage.assistant(" "))
+        provider.result(UIMessage.assistant("answer"))
+        val retry = RetrySettings(overrides = mapOf(RetryError.EMPTY to 1)).policy()
+        val events = runToEnd(request(stream = false, retry = retry))
+        assertEquals(listOf("answer"), events.finished().message.texts())
+        assertEquals(1, events.filterIsInstance<AgentEvent.Retrying>().size)
+    }
+
+    @Test
     fun `failures in the collector are not retried as network errors`() = runTest {
         provider.stream {
             text("hello")
@@ -495,7 +518,7 @@ class AgentLoopTest {
         }
 
         val error = runCatching {
-            runAgent(request(retry = RetryPolicy.NETWORK), hooks).collect { event ->
+            runAgent(request(retry = RetrySettings(allErrors = true).policy()), hooks).collect { event ->
                 if (event is AgentEvent.MessageUpdated) throw IOException("ui failed")
             }
         }.exceptionOrNull()

@@ -1068,7 +1068,7 @@
   <string name="setting_display_page_custom_font_remove">移除自訂字型</string>
   <string name="setting_display_page_custom_font_title">自訂字型</string>
   <string name="setting_page_preferences">偏好設定</string>
-  <string name="setting_page_preferences_desc">主題、通知、介面與一般設定</string>
+  <string name="setting_page_preferences_desc">主題、通知、介面、網路與自動重試</string>
   <string name="setting_page_preferences_theme">主題</string>
   <string name="setting_page_preferences_theme_desc">動態色彩、主題、AMOLED 深色模式</string>
   <string name="setting_page_preferences_notification">通知</string>
@@ -1265,7 +1265,7 @@
   <string name="reasoning_max">最大</string>
   <string name="backup_page_import_overwrite_confirm">匯入備份將覆寫應用程式資料。是否繼續？</string>
   <string name="setting_page_preferences_network">網路</string>
-  <string name="setting_page_preferences_network_desc">User-Agent 和網路請求設定</string>
+  <string name="setting_page_preferences_network_desc">自動重試、代理和 User-Agent</string>
   <string name="setting_page_preferences_network_user_agent">User-Agent</string>
   <string name="setting_page_preferences_network_user_agent_desc">留空以使用 %1$s</string>
   <string name="setting_page_preferences_network_proxy">代理</string>
@@ -1297,7 +1297,7 @@
   <string name="setting_files_page_clean_older_than_days">%1$d 天前</string>
   <string name="setting_files_page_clean_range_description">選擇要永久刪除的檔案。此操作無法復原。</string>
   <string name="setting_page_preferences_network_auto_retry">自動重試</string>
-  <string name="setting_page_preferences_network_auto_retry_desc">所有模型遇到暫時性網路或伺服器錯誤時最多重試 3 次。圖片和影片僅在連線失敗時重新提交。測活只請求一次。</string>
+  <string name="setting_page_preferences_network_auto_retry_desc">全域模型請求設定。圖片和影片僅在連線失敗時重新提交。測活只請求一次。</string>
   <string name="setting_tts_page_default_playback_speed">預設播放速度</string>
   <string name="setting_tts_page_default_playback_speed_description">在本機套用至每個 TTS 提供者，不變更其合成設定。</string>
   <string name="search_page_scope_current_assistant">目前助手</string>
@@ -1974,4 +1974,30 @@
   <string name="setting_provider_page_remove_provider_override">移除提供商覆寫</string>
   <string name="error_card_copy_message">複製錯誤訊息</string>
   <string name="setting_provider_page_probe_again">再測一次</string>
+  <string name="setting_retry_rules">重試規則</string>
+  <string name="setting_retry_summary">預設重試 %1$d 次 · 首次等待 %2$d 秒</string>
+  <string name="setting_retry_all">所有請求錯誤</string>
+  <string name="setting_retry_all_desc">開啟後包含驗證失敗與參數錯誤，可能重複計費。關閉時預設只重試暫時性故障。</string>
+  <string name="setting_retry_exponential">每次重試等待時間加倍</string>
+  <string name="setting_retry_count">預設重試次數（0–20）</string>
+  <string name="setting_retry_initial">首次等待秒數（1–300）</string>
+  <string name="setting_retry_ceiling">最長等待秒數（首次等待至 300）</string>
+  <string name="setting_retry_overrides">依錯誤類型設定次數</string>
+  <string name="setting_retry_overrides_desc">留空沿用預設規則，0 不重試，1–20 指定次數。同一請求遇到不同錯誤時累計計數。</string>
+  <string name="setting_retry_network">網路連線或中斷</string>
+  <string name="setting_retry_timeout">請求逾時（含 408）</string>
+  <string name="setting_retry_rate_limit">限流（429）</string>
+  <string name="setting_retry_server">伺服器錯誤（5xx）</string>
+  <string name="setting_retry_auth">驗證失敗（401、403）</string>
+  <string name="setting_retry_client">其他用戶端錯誤（4xx）</string>
+  <string name="setting_retry_empty">空回應</string>
+  <string name="setting_retry_other">其他請求錯誤</string>
+  <string name="setting_provider_page_probe_settings">測活設定</string>
+  <string name="setting_provider_page_probe_prompt">測活請求詞</string>
+  <string name="setting_provider_page_probe_seconds">逾時秒數（1–600）</string>
+  <string name="search_detail_custom_http">自訂 HTTP</string>
+  <string name="search_detail_protocol">搜尋協定</string>
+  <string name="search_detail_http_url">Base URL 或完整搜尋網址</string>
+  <string name="search_detail_invalid_endpoint">請檢查網址與所選協定是否相符</string>
+  <string name="search_detail_http_token">服務商權杖（API Key）</string>
 </resources>

@@ -19,7 +19,18 @@ data class Model(
     val providerOverwrite: ProviderSetting? = null,
     // 上下文窗口大小(token)
     val contextLength: Int = 1_000_000,
+    val probe: ModelProbeSettings = ModelProbeSettings(),
 )
+
+@Serializable
+data class ModelProbeSettings(
+    val prompt: String = "hello",
+    val timeoutSeconds: Int = 90,
+) {
+    companion object {
+        val TIMEOUT_RANGE = 1..600
+    }
+}
 
 /**
  * 按空格分隔的关键词筛选模型：忽略大小写，每个关键词都要命中模型 ID 或显示名称的一部分，

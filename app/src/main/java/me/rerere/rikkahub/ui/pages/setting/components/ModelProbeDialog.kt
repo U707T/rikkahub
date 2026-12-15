@@ -2,14 +2,20 @@ package me.rerere.rikkahub.ui.pages.setting.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,19 +26,25 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelProbeSettings
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.ModelProbeEmptyResponseException
 import me.rerere.rikkahub.data.ai.ModelProbeResult
 import me.rerere.rikkahub.data.ai.ModelProbeTimeoutException
 import me.rerere.rikkahub.data.ai.probeModel
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.ui.components.Tooltip
 import org.koin.compose.koinInject
 
 private sealed interface ProbeUiState {
@@ -53,6 +65,7 @@ private const val PROBE_TEXT_PREVIEW_LIMIT = 300
 fun ModelProbeDialog(
     provider: ProviderSetting,
     model: Model,
+    onSettings: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val providerManager = koinInject<ProviderManager>()
@@ -87,7 +100,13 @@ fun ModelProbeDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = {
-            Text(stringResource(R.string.setting_provider_page_probe))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.setting_provider_page_probe), modifier = Modifier.weight(1f))
+                val label = stringResource(R.string.setting_provider_page_probe_settings)
+                Tooltip(tooltip = { Text(label) }) {
+                    IconButton(onClick = onSettings) { Icon(HugeIcons.Settings03, contentDescription = label) }
+                }
+            }
         },
         text = {
             Column(
@@ -178,5 +197,55 @@ fun ModelProbeDialog(
                 Text(stringResource(if (running) R.string.cancel else R.string.common_confirm))
             }
         },
+    )
+}
+
+@Composable
+internal fun ModelProbeSettingsDialog(model: Model, onSave: (ModelProbeSettings) -> Unit, onDismiss: () -> Unit) {
+    var prompt by remember(model.id) { mutableStateOf(model.probe.prompt) }
+    var timeout by remember(model.id) { mutableStateOf(model.probe.timeoutSeconds.toString()) }
+    val validTimeout = timeout.toIntOrNull() in ModelProbeSettings.TIMEOUT_RANGE
+    AlertDialog(
+        modifier = Modifier.imePadding(),
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.setting_provider_page_probe_settings)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(model.displayName.ifBlank { model.modelId }, style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    label = { Text(stringResource(R.string.setting_provider_page_probe_prompt)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 5,
+                    isError = prompt.isBlank(),
+                )
+                OutlinedTextField(
+                    value = timeout,
+                    onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) timeout = it },
+                    label = { Text(stringResource(R.string.setting_provider_page_probe_seconds)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    isError = !validTimeout,
+                )
+                TextButton(onClick = {
+                    val defaults = ModelProbeSettings()
+                    prompt = defaults.prompt
+                    timeout = defaults.timeoutSeconds.toString()
+                }) { Text(stringResource(R.string.setting_model_page_reset_to_default)) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = prompt.isNotBlank() && validTimeout,
+                onClick = { onSave(ModelProbeSettings(prompt, timeout.toInt())) },
+            ) { Text(stringResource(R.string.common_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -26,6 +26,9 @@ jobs:
             exit 1
           fi
           echo "version=$TAG" >> "$GITHUB_OUTPUT"
+          if [ -f ".github/release-notes/$TAG.md" ]; then
+            echo "notes=.github/release-notes/$TAG.md" >> "$GITHUB_OUTPUT"
+          fi
 
       # 与 Android Studio 自带的 JetBrains Runtime 21 保持一致
       - name: Set up JDK
@@ -120,6 +123,7 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.version }}
           name: ${{ steps.version.outputs.version }}
+          body_path: ${{ steps.version.outputs.notes }}
           draft: false
           prerelease: false
           files: dist/*

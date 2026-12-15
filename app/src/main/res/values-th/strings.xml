@@ -858,7 +858,7 @@
   <string name="setting_page_built_in_tools">เครื่องมือในตัว</string>
   <string name="setting_page_preferences_network_proxy_invalid">กรอก URL พร็อกซีที่ถูกต้องซึ่งมีโฮสต์และพอร์ต</string>
   <string name="setting_page_preferences_network_auto_retry">ลองใหม่อัตโนมัติ</string>
-  <string name="setting_page_preferences_network_auto_retry_desc">ทุกโมเดลจะลองใหม่สูงสุด 3 ครั้งเมื่อเกิดข้อผิดพลาดชั่วคราวของเครือข่ายหรือเซิร์ฟเวอร์ คำขอสร้างรูปภาพและวิดีโอจะส่งซ้ำเฉพาะเมื่อเชื่อมต่อไม่ได้ การทดสอบจะทำเพียงครั้งเดียว</string>
+  <string name="setting_page_preferences_network_auto_retry_desc">ใช้กับทุกโมเดล คำขอสร้างรูปภาพและวิดีโอจะส่งซ้ำเฉพาะเมื่อเชื่อมต่อไม่ได้ การทดสอบจะทำเพียงครั้งเดียว</string>
   <string name="setting_page_documentation">เอกสารประกอบ</string>
   <string name="setting_page_documentation_desc">ดูคำแนะนำการใช้งานแอปและเอกสารช่วยเหลือ</string>
   <string name="setting_page_donate">สนับสนุน</string>

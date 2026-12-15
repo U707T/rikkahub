@@ -1,0 +1,91 @@
+package me.rerere.ai.agent
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import me.rerere.ai.util.HttpException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import kotlin.time.Duration.Companion.seconds
+
+class RetrySettingsTest {
+    @Test
+    fun `old defaults and custom overrides survive JSON round trips`() {
+        assertEquals(RetrySettings(), Json.decodeFromString<RetrySettings>("{}"))
+        val settings = RetrySettings(allErrors = true, overrides = mapOf(RetryError.AUTH to 0, RetryError.SERVER to 7))
+        assertEquals(settings, Json.decodeFromString<RetrySettings>(Json.encodeToString(settings)))
+    }
+
+    @Test
+    fun `all request errors still exclude cancellation fatal errors and billable resubmissions`() {
+        val settings = RetrySettings(allErrors = true)
+        val policy = settings.policy()
+        for (status in listOf(400, 401, 403, 404, 408, 409, 429, 500, 501, 599)) {
+            assertTrue(policy.retryOn(HttpException("failed", status)))
+        }
+        assertTrue(policy.retryOn(IllegalStateException()))
+        assertFalse(policy.retryOn(CancellationException()))
+        assertFalse(policy.retryOn(AssertionError()))
+        assertFalse(policy.retryOn(HttpException("slow down", 429, 31.seconds)))
+        val media = settings.policy(connectionOnly = true)
+        assertTrue(media.retryOn(ConnectException()))
+        assertFalse(media.retryOn(SocketTimeoutException()))
+        assertFalse(media.retryOn(HttpException("gateway", 503)))
+    }
+
+    @Test
+    fun `zero disables a category and a positive override can opt into a permanent error`() = runTest {
+        for ((type, error) in mapOf(
+            RetryError.AUTH to HttpException("denied", 403),
+            RetryError.CLIENT to HttpException("bad", 422),
+            RetryError.SERVER to HttpException("server", 501),
+            RetryError.NETWORK to ConnectException(),
+            RetryError.TIMEOUT to SocketTimeoutException(),
+            RetryError.RATE_LIMIT to HttpException("busy", 429),
+            RetryError.EMPTY to EmptyModelResponseException(),
+            RetryError.OTHER to IllegalStateException(),
+        )) {
+            for (limit in listOf(0, 2)) {
+                var calls = 0
+                val settings = RetrySettings(allErrors = limit == 0, overrides = mapOf(type to limit))
+                val failure = runCatching {
+                    withRetry(settings.policy()) { calls++; throw error }
+                }.exceptionOrNull()
+                assertEquals(error, failure)
+                assertEquals(limit + 1, calls)
+            }
+        }
+    }
+
+    @Test
+    fun `changing error types does not reset the budget`() = runTest {
+        var calls = 0
+        val rules = RetrySettings(maxRetries = 5, overrides = mapOf(RetryError.RATE_LIMIT to 1))
+        val error = runCatching {
+            withRetry(rules.policy()) {
+                if (++calls == 1) throw IOException()
+                throw HttpException("busy", 429)
+            }
+        }.exceptionOrNull()
+        assertTrue(error is HttpException)
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `fixed or exponential backoff respects retry after and delay ceiling`() = runTest {
+        for (exponential in listOf(false, true)) {
+            val rules = RetrySettings(initialDelaySeconds = 2, maxDelaySeconds = 5, exponential = exponential)
+            val attempts = mutableListOf<RetryAttempt>()
+            withRetry(rules.policy(), onRetry = { attempts += it }) {
+                if (attempts.isEmpty()) throw HttpException("busy", 429, 3.seconds)
+                if (attempts.size < 3) throw IOException()
+            }
+            assertEquals(if (exponential) listOf(3L, 4L, 5L) else listOf(3L, 2L, 2L), attempts.map { it.delay.inWholeSeconds })
+        }
+    }
+}

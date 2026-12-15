@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelProbeSettings
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
@@ -32,6 +33,7 @@ class ModelProbeTest {
         private val attempts: List<() -> Flow<StreamChunk>>,
     ) : Provider<ProviderSetting> {
         var calls = 0
+        var prompt: String? = null
 
         override suspend fun listModels(providerSetting: ProviderSetting): List<Model> = emptyList()
 
@@ -45,9 +47,24 @@ class ModelProbeTest {
             providerSetting: ProviderSetting,
             messages: List<UIMessage>,
             params: TextGenerationParams,
-        ): Flow<StreamChunk> = attempts[calls++]()
+        ): Flow<StreamChunk> {
+            prompt = messages.last().toText()
+            return attempts[calls++]()
+        }
 
         fun callsSoFar(): Int = calls
+    }
+
+    @Test
+    fun `each model uses its own prompt and deadline without retrying`() = runBlocking {
+        val custom = model.copy(probe = ModelProbeSettings("reply OK", 1))
+        val provider = FakeProvider(listOf({ flow { delay(2_000) } }))
+        val failure = probeModel(provider, ProviderSetting.OpenAI(), custom).exceptionOrNull()
+        assertTrue(failure is ModelProbeTimeoutException)
+        assertEquals(1L, (failure as ModelProbeTimeoutException).timeout.inWholeSeconds)
+        assertEquals("reply OK", provider.prompt)
+        assertEquals(1, provider.calls)
+        assertEquals(ModelProbeSettings(), model.probe)
     }
 
     @Test
@@ -64,6 +81,7 @@ class ModelProbeTest {
             )
         )
         val result = probeModel(provider, ProviderSetting.OpenAI(), model).getOrThrow()
+        assertEquals("hello", provider.prompt)
         assertEquals("hello", result.text)
         assertNotNull(result.firstTokenMs)
         // 首片之后还等了 30ms，完整回传时间必须明显大于首字时间

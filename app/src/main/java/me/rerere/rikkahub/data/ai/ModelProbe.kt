@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelProbeSettings
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
@@ -31,12 +32,6 @@ class ModelProbeTimeoutException(val timeout: Duration) :
 class ModelProbeEmptyResponseException : Exception("model probe received no stream chunks")
 
 /**
- * 默认整体超时。一次「hello」往返远小于这个时间，超过通常说明模型或端点本身有问题。
- * 底层 HTTP 的读超时是 10 分钟，没有这一层的话卡片上会一直转圈。
- */
-val DEFAULT_PROBE_TIMEOUT: Duration = 90.seconds
-
-/**
  * 只测一次，不应用全局重试策略，以免掩盖失败或者扭曲延迟。
  *
  * 首字按第一个有内容的分片（文本、思考或工具调用）计算；流结束前没有内容时首字为 null。
@@ -48,7 +43,7 @@ suspend fun probeModel(
     provider: Provider<ProviderSetting>,
     providerSetting: ProviderSetting,
     model: Model,
-    timeout: Duration = DEFAULT_PROBE_TIMEOUT,
+    timeout: Duration = model.probe.timeoutSeconds.coerceIn(ModelProbeSettings.TIMEOUT_RANGE).seconds,
 ): Result<ModelProbeResult> {
     return try {
         val result = withTimeoutOrNull(timeout) {
@@ -71,7 +66,7 @@ suspend fun modelProbeStream(
     providerSetting = providerSetting,
     messages = listOf(
         UIMessage.system("You are a helpful assistant."),
-        UIMessage.user("hello"),
+        UIMessage.user(model.probe.prompt.ifBlank { ModelProbeSettings().prompt }),
     ),
     params = TextGenerationParams(
         model = model,

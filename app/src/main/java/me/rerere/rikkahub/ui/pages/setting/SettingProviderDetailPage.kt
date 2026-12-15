@@ -139,6 +139,7 @@ import me.rerere.rikkahub.ui.hooks.useEditState
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomBodies
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomHeaders
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeDialog
+import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeSettingsDialog
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConfigure
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConnectionTestDialog
 import me.rerere.rikkahub.ui.pages.setting.components.SettingProviderQuotaQuery
@@ -1287,6 +1288,7 @@ private fun ModelCard(
     var showDeleteDialog by remember { mutableStateOf(false) }
     // 打开即发请求，不随页面恢复重新测活。
     var showProbeDialog by remember(model.id) { mutableStateOf(false) }
+    var showProbeSettings by remember(model.id) { mutableStateOf(false) }
 
     if (dialogState.isEditing) {
         dialogState.currentState?.let { editingModel ->
@@ -1421,7 +1423,14 @@ private fun ModelCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ItemActionMenu(
-                    actions = listOf(
+                    actions = listOfNotNull(
+                        if (model.type == ModelType.CHAT) {
+                            ItemAction(
+                                text = stringResource(R.string.setting_provider_page_probe_settings),
+                                icon = HugeIcons.Settings03,
+                                onClick = { showProbeSettings = true },
+                            )
+                        } else null,
                         ItemAction(
                             text = stringResource(R.string.delete),
                             icon = HugeIcons.Delete01,
@@ -1443,10 +1452,25 @@ private fun ModelCard(
         }
     }
 
+    if (showProbeSettings) {
+        ModelProbeSettingsDialog(
+            model = model,
+            onSave = { probe ->
+                onEdit(model.copy(probe = probe))
+                showProbeSettings = false
+            },
+            onDismiss = { showProbeSettings = false },
+        )
+    }
+
     if (showProbeDialog) {
         ModelProbeDialog(
             provider = parentProvider,
             model = model,
+            onSettings = {
+                showProbeDialog = false
+                showProbeSettings = true
+            },
             onDismissRequest = { showProbeDialog = false },
         )
     }

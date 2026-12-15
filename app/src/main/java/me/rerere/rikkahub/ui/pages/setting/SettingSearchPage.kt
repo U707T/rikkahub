@@ -100,16 +100,13 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
         containerColor = CustomColors.topBarColors.containerColor
     ) {
         val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-            val fromIndex = from.index
-            val toIndex = to.index
-
-            if (fromIndex >= 0 && toIndex >= 0 && fromIndex < settings.searchServices.size && toIndex < settings.searchServices.size) {
-                val newServices = settings.searchServices.toMutableList().apply {
+            vm.updateSettings { latest ->
+                val fromIndex = latest.searchServices.indexOfFirst { it.id == from.key }
+                val toIndex = latest.searchServices.indexOfFirst { it.id == to.key }
+                if (fromIndex < 0 || toIndex < 0) return@updateSettings latest
+                latest.withSearchServices(latest.searchServices.toMutableList().apply {
                     add(toIndex, removeAt(fromIndex))
-                }
-                vm.updateSettings {
-                    it.copy(searchServices = newServices)
-                }
+                })
             }
         }
 
@@ -161,9 +158,7 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
             onConfirm = { options ->
                 showAddDialog = false
                 vm.updateSettings {
-                    it.copy(
-                        searchServices = listOf(options) + it.searchServices
-                    )
+                    it.withSearchServices(listOf(options) + it.searchServices)
                 }
                 scope.launch {
                     lazyListState.animateScrollToItem(0)
@@ -180,7 +175,7 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
         onConfirm = {
             deleteTarget?.let { target ->
                 vm.updateSettings { latest ->
-                    latest.copy(searchServices = latest.searchServices.filter { it.id != target.id })
+                    latest.withSearchServices(latest.searchServices.filterNot { it.id == target.id })
                 }
             }
             deleteTarget = null
@@ -210,7 +205,11 @@ private fun AddProviderDialog(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(SearchServiceOptions.TYPES.keys.toList()) { type ->
-                    val name = SearchServiceOptions.TYPES[type] ?: "Unknown"
+                    val name = if (type == SearchServiceOptions.CustomHttpOptions::class) {
+                        stringResource(R.string.search_detail_custom_http)
+                    } else {
+                        SearchServiceOptions.TYPES[type] ?: "Unknown"
+                    }
                     val isSelected = selectedType == type
                     Card(
                         onClick = { selectedType = type },

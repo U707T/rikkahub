@@ -92,6 +92,18 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
     val resources = LocalResources.current
     val toaster = LocalToaster.current
     var proxyTesting by remember { mutableStateOf(false) }
+    var showRetrySettings by remember { mutableStateOf(false) }
+
+    if (showRetrySettings) {
+        RetrySettingsDialog(
+            settings = settings.networkSetting.retrySettings,
+            onDismiss = { showRetrySettings = false },
+            onSave = { rules ->
+                vm.updateSettings { it.copy(networkSetting = it.networkSetting.copy(retrySettings = rules)) }
+                showRetrySettings = false
+            },
+        )
+    }
 
     fun updateUserAgent(value: String) {
         userAgent = value
@@ -295,6 +307,15 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
                         headlineContent = {
                             Text(stringResource(R.string.setting_page_preferences_network_auto_retry))
                         },
+                    )
+                    item(
+                        onClick = { showRetrySettings = true },
+                        headlineContent = { Text(stringResource(R.string.setting_retry_rules)) },
+                        supportingContent = {
+                            val rules = settings.networkSetting.retrySettings
+                            Text(stringResource(R.string.setting_retry_summary, rules.maxRetries, rules.initialDelaySeconds))
+                        },
+                        trailingContent = { Icon(HugeIcons.ArrowRight01, null) },
                     )
                 }
             }
