@@ -45,6 +45,9 @@ import me.rerere.rikkahub.ui.theme.extendColors
 import me.rerere.ui.components.RikkaConfirmDialog
 import kotlin.uuid.Uuid
 
+internal val ModelProbeSlotWidth = 84.dp
+internal val ModelProbeSlotHeight = 48.dp
+
 @Composable
 internal fun ModelBatchActions(
     batch: ModelBatchState,
@@ -111,8 +114,8 @@ internal fun ModelProbePanel(status: ModelProbeStatus, modifier: Modifier = Modi
     }
 
     Box(
-        modifier = modifier.widthIn(min = 84.dp).heightIn(min = 48.dp).padding(horizontal = 4.dp),
-        contentAlignment = Alignment.CenterStart,
+        modifier = modifier.widthIn(min = ModelProbeSlotWidth).heightIn(min = ModelProbeSlotHeight).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.CenterEnd,
     ) {
         if (status is ModelProbeStatus.Success) {
             val first = status.firstTokenMs
@@ -128,7 +131,7 @@ internal fun ModelProbePanel(status: ModelProbeStatus, modifier: Modifier = Modi
                     .clearAndSetSemantics { contentDescription = "$spokenFirst, $spokenTotal" },
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Spacer(Modifier.width(3.dp).fillMaxHeight().background(latencyColor(maxOf(firstSpeed, totalSpeed)), CircleShape))
+                Spacer(Modifier.width(3.dp).fillMaxHeight().background(latencyColor(firstSpeed.slowest(totalSpeed)), CircleShape))
                 Column {
                     Text(stringResource(R.string.setting_provider_page_probe_first_label), style = style, color = neutral)
                     Text(stringResource(R.string.setting_provider_page_probe_total_label), style = style, color = neutral)

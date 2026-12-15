@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -153,6 +154,8 @@ import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchState
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeDialog
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeSettingsDialog
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbePanel
+import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeSlotHeight
+import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeSlotWidth
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConfigure
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConnectionTestDialog
 import me.rerere.rikkahub.ui.pages.setting.components.SettingProviderQuotaQuery
@@ -977,6 +980,7 @@ private fun ModelPicker(
             sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         ) {
             var filterText by remember { mutableStateOf("") }
+            var pendingRemoval by remember { mutableStateOf<List<Model>?>(null) }
             val filteredModels = remoteModels.models.filterByKeywords(filterText)
             Column(
                 modifier = Modifier
@@ -1012,11 +1016,12 @@ private fun ModelPicker(
                     }
 
                     TextButton(
+                        enabled = filteredModels.isNotEmpty(),
                         onClick = {
                             if (unselectedCount > 0) {
                                 onAllModelSelected(filteredModels)
                             } else {
-                                onAllModelDeselected(filteredModels)
+                                pendingRemoval = filteredModels
                             }
                         },
                     ) {
@@ -1141,6 +1146,24 @@ private fun ModelPicker(
                         Text(stringResource(R.string.setting_provider_page_filter_example))
                     },
                 )
+                pendingRemoval?.let { removeModels ->
+                    val removeCount = selectedModels.count { saved ->
+                        removeModels.any { it.modelId == saved.modelId }
+                    }
+                    RikkaConfirmDialog(
+                        show = true,
+                        title = stringResource(R.string.confirm_delete),
+                        confirmText = stringResource(R.string.delete),
+                        dismissText = stringResource(R.string.cancel),
+                        onConfirm = {
+                            pendingRemoval = null
+                            onAllModelDeselected(removeModels)
+                        },
+                        onDismiss = { pendingRemoval = null },
+                    ) {
+                        Text(stringResource(R.string.setting_provider_page_delete_selected, removeCount))
+                    }
+                }
             }
         }
     }
@@ -1482,21 +1505,31 @@ private fun ModelCard(
                         ModelAbilityTag(model = model)
                     }
                 }
-                val status = batch.statuses[model.id]
-                if (status != null && model.type == ModelType.CHAT) {
-                    val probeGesture = if (batch.selecting) Modifier else Modifier.combinedClickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.setting_provider_page_probe_again),
-                        onClick = { showProbeDialog = true },
-                        onLongClickLabel = stringResource(R.string.history_page_select),
-                        onLongClick = { batch.toggle(model.id) },
-                    )
-                    ModelProbePanel(status, modifier = probeGesture)
-                } else if (!batch.selecting && model.type == ModelType.CHAT) {
-                    val label = stringResource(R.string.setting_provider_page_probe)
-                    Tooltip(tooltip = { Text(label) }) {
-                        IconButton(onClick = { showProbeDialog = true }) {
-                            Icon(HugeIcons.Connect, contentDescription = label, modifier = Modifier.size(20.dp))
+                // 测活区固定占位，结果出现或多选切换时模型名和标签不会横向跳动。
+                if (model.type == ModelType.CHAT) {
+                    val status = batch.statuses[model.id]
+                    if (status != null) {
+                        val probeGesture = if (batch.selecting) Modifier else Modifier.combinedClickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.setting_provider_page_probe_again),
+                            onClick = { showProbeDialog = true },
+                            onLongClickLabel = stringResource(R.string.history_page_select),
+                            onLongClick = { batch.toggle(model.id) },
+                        )
+                        ModelProbePanel(status, modifier = probeGesture)
+                    } else {
+                        Box(
+                            modifier = Modifier.widthIn(min = ModelProbeSlotWidth).heightIn(min = ModelProbeSlotHeight),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            if (!batch.selecting) {
+                                val label = stringResource(R.string.setting_provider_page_probe)
+                                Tooltip(tooltip = { Text(label) }) {
+                                    IconButton(onClick = { showProbeDialog = true }) {
+                                        Icon(HugeIcons.Connect, contentDescription = label, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                            }
                         }
                     }
                 }

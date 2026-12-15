@@ -29,6 +29,14 @@ internal fun Long?.probeSpeed(fast: Long, moderate: Long): ProbeSpeed = when {
     else -> ProbeSpeed.SLOW
 }
 
+/** 取较慢的一项；缺少首字时用完整耗时决定色条，不能把未知当成最慢。 */
+internal fun ProbeSpeed.slowest(other: ProbeSpeed): ProbeSpeed = when {
+    this == ProbeSpeed.UNKNOWN -> other
+    other == ProbeSpeed.UNKNOWN -> this
+    ordinal >= other.ordinal -> this
+    else -> other
+}
+
 internal fun ProviderSetting.withoutModels(ids: Set<Uuid>): ProviderSetting =
     copyProvider(models = models.filterNot { it.id in ids })
 

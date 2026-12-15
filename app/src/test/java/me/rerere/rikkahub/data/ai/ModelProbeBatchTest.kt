@@ -12,6 +12,7 @@ import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchState
 import me.rerere.rikkahub.ui.pages.setting.components.ProbeSpeed
 import me.rerere.rikkahub.ui.pages.setting.components.probeSeconds
 import me.rerere.rikkahub.ui.pages.setting.components.probeSpeed
+import me.rerere.rikkahub.ui.pages.setting.components.slowest
 import me.rerere.rikkahub.ui.pages.setting.components.withoutModels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +43,15 @@ class ModelProbeBatchTest {
         assertEquals(ProbeSpeed.FAST, 3000L.probeSpeed(3000, 10000))
         assertEquals(ProbeSpeed.MODERATE, 10000L.probeSpeed(3000, 10000))
         assertEquals(ProbeSpeed.SLOW, 10001L.probeSpeed(3000, 10000))
+    }
+
+    @Test
+    fun `color bar ignores an unknown first token and follows the slower known speed`() {
+        assertEquals(ProbeSpeed.FAST, ProbeSpeed.UNKNOWN.slowest(ProbeSpeed.FAST))
+        assertEquals(ProbeSpeed.SLOW, ProbeSpeed.FAST.slowest(ProbeSpeed.SLOW))
+        assertEquals(ProbeSpeed.SLOW, ProbeSpeed.SLOW.slowest(ProbeSpeed.MODERATE))
+        assertEquals(ProbeSpeed.MODERATE, ProbeSpeed.MODERATE.slowest(ProbeSpeed.UNKNOWN))
+        assertEquals(ProbeSpeed.UNKNOWN, ProbeSpeed.UNKNOWN.slowest(ProbeSpeed.UNKNOWN))
     }
 
     @Test
