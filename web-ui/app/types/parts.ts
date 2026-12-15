@@ -60,6 +60,7 @@ export interface NoticePart extends BaseMessagePart {
   type: "notice";
   title: string;
   text: string;
+  userParts?: UIMessagePart[];
 }
 
 /**

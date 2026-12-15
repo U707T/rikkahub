@@ -51,7 +51,7 @@ internal class OpenRouterImageGeneration(
         validate(request)
         request.extraParameters.forEach { (key, value) -> put(key, value) }
         put("model", model.modelId)
-        put("prompt", request.prompt)
+        request.prompt?.takeIf(String::isNotBlank)?.let { put("prompt", it) }
         val references = request.inputs.map { input ->
             require(input is MediaGenerationInput.Image) {
                 "OpenRouter image generation does not support ${input::class.simpleName} input"

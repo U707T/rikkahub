@@ -109,9 +109,13 @@ fun SettingWebPage() {
             putExtra(WebServerService.EXTRA_PORT, settings.webServerPort)
             putExtra(WebServerService.EXTRA_LOCALHOST_ONLY, settings.webServerLocalhostOnly)
         }
-        context.startForegroundService(intent)
-        scope.launch {
-            settingsStore.update { it.copy(webServerEnabled = true) }
+        runCatching {
+            context.startForegroundService(intent)
+            scope.launch {
+                settingsStore.update { it.copy(webServerEnabled = true) }
+            }
+        }.onFailure { error ->
+            toaster.show(error.message ?: "Failed to start web server", type = ToastType.Error)
         }
     }
 
@@ -144,16 +148,17 @@ fun SettingWebPage() {
                         if (permissionState.allPermissionsGranted) {
                             startWebServer()
                         } else {
-                            pendingStart = true
+                            pendingStart = false
                             permissionState.requestPermissions()
                         }
                     } else {
                         val intent = Intent(context, WebServerService::class.java).apply {
                             action = WebServerService.ACTION_STOP
                         }
-                        context.startService(intent)
-                        scope.launch {
-                            settingsStore.update { it.copy(webServerEnabled = false) }
+                        runCatching {
+                            context.startService(intent)
+                        }.onFailure { error ->
+                            toaster.show(error.message ?: "Failed to stop web server", type = ToastType.Error)
                         }
                     }
                 },

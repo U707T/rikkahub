@@ -501,7 +501,11 @@ export function ToolPart({
   const handleApprove = async (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
     if (!onToolApproval) return;
-    await onToolApproval(tool.toolCallId, true, "");
+    try {
+      await onToolApproval(tool.toolCallId, true, "");
+    } catch (error) {
+      console.error("Tool approval failed", error);
+    }
   };
 
   const handleDeny = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -509,7 +513,11 @@ export function ToolPart({
     if (!onToolApproval) return;
     const reason = window.prompt(t("tool_part.deny_reason_prompt"), "");
     if (reason === null) return;
-    await onToolApproval(tool.toolCallId, false, reason);
+    try {
+      await onToolApproval(tool.toolCallId, false, reason);
+    } catch (error) {
+      console.error("Tool denial failed", error);
+    }
   };
 
   return (

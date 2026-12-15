@@ -134,7 +134,7 @@ class BackupVM(
                 filesManager.getFile(entity).toUri().toString()
             },
             onConversation = { conversation ->
-                conversationRepository.insertConversation(conversation)
+                conversationRepository.insertConversation(conversation.bindConfig(settingsStore.awaitLoaded()))
                 importedConversations++
             }
         )

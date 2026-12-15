@@ -82,6 +82,7 @@ import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.isAwaitingToolApproval
+import me.rerere.ai.ui.isEmptyInputMessage
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.service.BackgroundShellStatus
 import me.rerere.rikkahub.service.ChatError
@@ -432,14 +433,16 @@ private fun ChatPageContent(
                             toaster.show("请先选择模型", type = ToastType.Error)
                             return@ChatInput
                         }
+                        val parts = inputState.getContents()
+                        if (parts.isEmptyInputMessage()) return@ChatInput
                         if (inputState.isEditing()) {
                             vm.handleMessageEdit(
-                                parts = inputState.getContents(),
+                                parts = parts,
                                 messageId = inputState.editingMessage!!,
                             )
                         } else {
                             chatScrollAnchor.anchorNextUserMessage(conversation.messageNodes)
-                            vm.handleMessageSend(inputState.getContents())
+                            vm.handleMessageSend(parts)
                         }
                         inputState.clearInput()
                     },
@@ -448,26 +451,30 @@ private fun ChatPageContent(
                             toaster.show("请先选择模型", type = ToastType.Error)
                             return@ChatInput
                         }
+                        val parts = inputState.getContents()
+                        if (parts.isEmptyInputMessage()) return@ChatInput
                         if (inputState.isEditing()) {
                             vm.handleMessageEdit(
-                                parts = inputState.getContents(),
+                                parts = parts,
                                 messageId = inputState.editingMessage!!,
                             )
                         } else {
                             chatScrollAnchor.anchorNextUserMessage(conversation.messageNodes)
-                            vm.handleMessageSend(inputState.getContents(), steer = true)
+                            vm.handleMessageSend(parts, steer = true)
                         }
                         inputState.clearInput()
                     },
                     onLongSendClick = {
+                        val parts = inputState.getContents()
+                        if (parts.isEmptyInputMessage()) return@ChatInput
                         if (inputState.isEditing()) {
                             vm.handleMessageEdit(
-                                parts = inputState.getContents(),
+                                parts = parts,
                                 messageId = inputState.editingMessage!!,
                             )
                         } else {
                             chatScrollAnchor.anchorNextUserMessage(conversation.messageNodes)
-                            vm.handleMessageSend(content = inputState.getContents(), answer = false)
+                            vm.handleMessageSend(content = parts, answer = false)
                         }
                         inputState.clearInput()
                     },

@@ -659,8 +659,23 @@ class ResponseAPI(
                                 )
                             }
 
-                            else -> error("unknown part type $partType")
+                            "refusal" -> {
+                                val text = part["refusal"]?.jsonPrimitive?.contentOrNull
+                                    ?: part["text"]?.jsonPrimitive?.contentOrNull
+                                if (!text.isNullOrBlank()) {
+                                    parts.add(UIMessagePart.Text(text))
+                                }
+                            }
+
+                            else -> Unit
                         }
+                    }
+                }
+
+                "image_generation_call" -> {
+                    val result = output["result"]?.jsonPrimitive?.contentOrNull
+                    if (!result.isNullOrBlank()) {
+                        parts.add(UIMessagePart.Image("data:image/png;base64,$result"))
                     }
                 }
 

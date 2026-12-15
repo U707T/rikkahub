@@ -150,8 +150,17 @@ object BlockAnchorReplacer : LineWindowReplacer() {
     override fun isApplicable(oldTrimmed: List<String>): Boolean =
         oldTrimmed.size >= 3 && oldTrimmed.first().isNotEmpty() && oldTrimmed.last().isNotEmpty()
 
-    override fun windowMatches(windowTrimmed: List<String>, oldTrimmed: List<String>): Boolean =
-        windowTrimmed.first() == oldTrimmed.first() && windowTrimmed.last() == oldTrimmed.last()
+    override fun windowMatches(windowTrimmed: List<String>, oldTrimmed: List<String>): Boolean {
+        if (windowTrimmed.first() != oldTrimmed.first() || windowTrimmed.last() != oldTrimmed.last()) {
+            return false
+        }
+        if (oldTrimmed.size <= 2) return true
+        val matching = windowTrimmed.subList(1, windowTrimmed.lastIndex)
+            .zip(oldTrimmed.subList(1, oldTrimmed.lastIndex))
+            .count { (actual, expected) -> actual == expected }
+        val interiorCount = oldTrimmed.size - 2
+        return matching * 2 >= interiorCount
+    }
 }
 
 private class LineWithOffset(

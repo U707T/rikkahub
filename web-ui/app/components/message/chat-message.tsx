@@ -76,7 +76,7 @@ function hasRenderablePart(part: UIMessagePart): boolean {
     case "tool":
       return true;
     case "notice":
-      return false;
+      return Array.isArray(part.userParts) && part.userParts.length > 0;
   }
 }
 
@@ -97,7 +97,9 @@ function formatPartForCopy(part: UIMessagePart, t: TFunction): string | null {
     case "tool":
       return `[${t("chat_message.copy_tool")}] ${part.toolName}`;
     case "notice":
-      return null;
+      return Array.isArray(part.userParts)
+        ? part.userParts.map((userPart) => formatPartForCopy(userPart, t)).join("\n\n")
+        : null;
   }
 }
 

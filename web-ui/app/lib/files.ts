@@ -21,7 +21,9 @@ export function resolveFileUrl(url: string): string {
     // Format: file:///data/user/0/package.name/files/upload/xxx
     const match = url.match(/file:\/\/.*?\/files\/(.+)/);
     if (match && match[1]) {
-      return appendWebAuthQuery(`/api/files/path/${match[1]}`);
+      // Each segment is encoded because React paths may contain #, %, or spaces.
+      const encodedPath = match[1].split("/").map(encodeURIComponent).join("/");
+      return appendWebAuthQuery(`/api/files/path/${encodedPath}`);
     }
     // If we can't extract the path, return as-is (will fail to load with error)
     return url;
@@ -30,5 +32,6 @@ export function resolveFileUrl(url: string): string {
   // Relative path - convert to API endpoint
   // Remove leading slash if present
   const path = url.startsWith("/") ? url.slice(1) : url;
-  return appendWebAuthQuery(`/api/files/path/${path}`);
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+  return appendWebAuthQuery(`/api/files/path/${encodedPath}`);
 }

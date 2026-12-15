@@ -43,7 +43,7 @@ internal class ApiMartImageGeneration(
         validate(request)
         request.extraParameters.forEach { (key, value) -> put(key, value) }
         put("model", model.modelId)
-        put("prompt", request.prompt)
+        request.prompt?.takeIf(String::isNotBlank)?.let { put("prompt", it) }
         val images = request.inputs.map { input ->
             require(input is MediaGenerationInput.Image) {
                 "APIMart image generation does not support ${input::class.simpleName} input"

@@ -95,6 +95,11 @@ function renderContentPart(
       return (
         <div className="text-xs text-muted-foreground">{t("message_parts.tool_step_hint")}</div>
       );
+    case "notice":
+      if (part.userParts && part.userParts.length > 0) {
+        return <MessageParts parts={part.userParts} loading={loading} onClickCitation={onClickCitation} />;
+      }
+      return null;
   }
 }
 

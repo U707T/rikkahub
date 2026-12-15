@@ -138,4 +138,17 @@ class TextReplacersTest {
             replaceText("start\nend", "start oops\nend", "x", replaceAll = false)
         }
     }
+
+    @Test
+    fun `block anchor rejects mostly different interior lines`() {
+        val content = "start\nalpha\nbeta\ngamma\nend"
+        assertThrows(IllegalArgumentException::class.java) {
+            replaceText(
+                content = content,
+                oldText = "start\none\ntwo\nthree\nend",
+                newText = "replacement",
+                replaceAll = false,
+            )
+        }
+    }
 }

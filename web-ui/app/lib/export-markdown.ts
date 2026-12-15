@@ -10,6 +10,12 @@ export function convertMessageToMarkdown(
     if (part.type === "text" && part.text.trim()) {
       lines.push(part.text.trim());
       lines.push("");
+    } else if (part.type === "notice" && part.userParts?.length) {
+      const nested = convertMessageToMarkdown({ ...message, parts: part.userParts }, includeReasoning);
+      if (nested) {
+        lines.push(nested);
+        lines.push("");
+      }
     } else if (part.type === "reasoning" && includeReasoning && part.reasoning.trim()) {
       lines.push("> **Thinking:**");
       for (const line of part.reasoning.trim().split("\n")) {
@@ -57,6 +63,18 @@ export function convertConversationToMarkdown(
       if (part.type === "text" && part.text.trim()) {
         lines.push(part.text.trim());
         lines.push("");
+      } else if (part.type === "notice" && part.userParts?.length) {
+        lines.push("## User");
+        lines.push("");
+        for (const userPart of part.userParts) {
+          lines.push(
+            convertMessageToMarkdown(
+              { ...message, role: "USER", parts: [userPart] },
+              includeReasoning,
+            ),
+          );
+          lines.push("");
+        }
       } else if (part.type === "reasoning" && includeReasoning && part.reasoning.trim()) {
         lines.push("> **Thinking:**");
         for (const line of part.reasoning.trim().split("\n")) {

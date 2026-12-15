@@ -102,8 +102,18 @@ function getQuickJumpPreview(
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   const textPreview = message.parts
-    .filter((part): part is Extract<UIMessagePart, { type: "text" }> => part.type === "text")
-    .map((part) => part.text.trim())
+    .flatMap((part) => {
+      if (part.type === "text") return [part.text];
+      if (part.type === "notice") {
+        return (
+          part.userParts
+            ?.filter((userPart): userPart is Extract<UIMessagePart, { type: "text" }> => userPart.type === "text")
+            .map((userPart) => userPart.text) ?? []
+        );
+      }
+      return [];
+    })
+    .map((text) => text.trim())
     .find((text) => text.length > 0);
 
   if (textPreview) {
@@ -164,9 +174,9 @@ function getLastTextPartIndex(parts: UIMessagePart[]): number | null {
   return null;
 }
 
-function getDraftSourceIndex(part: UIMessagePart): number | null {
+function getDraftSourceIndex(part: UIMessagePart): number | string | null {
   const value = part.metadata?.[EDIT_DRAFT_SOURCE_INDEX];
-  return typeof value === "number" ? value : null;
+  return typeof value === "number" || typeof value === "string" ? value : null;
 }
 
 function toEditDraft(message: MessageDto): EditDraft | null {
@@ -177,6 +187,16 @@ function toEditDraft(message: MessageDto): EditDraft | null {
       : "";
 
   const attachments = message.parts.flatMap((part, index) => {
+    if (part.type === "notice" && part.userParts?.length) {
+      return part.userParts.filter(isAttachmentPart).map((userPart, userIndex) => ({
+        ...userPart,
+        metadata: {
+          ...userPart.metadata,
+          [EDIT_DRAFT_ATTACHMENT_MARK]: true,
+          [EDIT_DRAFT_SOURCE_INDEX]: `${index}:${userIndex}`,
+        },
+      }));
+    }
     if (!isAttachmentPart(part)) return [];
 
     return [
@@ -238,7 +258,7 @@ function buildEditedParts(session: EditingSession, draftParts: UIMessagePart[]):
   );
   const editedText = textPart?.text ?? "";
 
-  const retainedAttachmentIndexes = new Set<number>();
+  const retainedAttachmentIndexes = new Set<number | string>();
   const appendedAttachments: UIMessagePart[] = [];
 
   draftParts.forEach((part) => {
@@ -260,6 +280,17 @@ function buildEditedParts(session: EditingSession, draftParts: UIMessagePart[]):
   session.sourceParts.forEach((part, index) => {
     if (session.textPartIndex !== null && index === session.textPartIndex && part.type === "text") {
       preservedParts.push({ ...part, text: editedText });
+      return;
+    }
+
+    if (part.type === "notice" && part.userParts?.length) {
+      const userParts = part.userParts.flatMap((userPart, userIndex) => {
+        if (!isAttachmentPart(userPart)) return [userPart];
+        return retainedAttachmentIndexes.has(`${index}:${userIndex}`) ? [userPart] : [];
+      });
+      if (userParts.length > 0) {
+        preservedParts.push({ ...part, userParts });
+      }
       return;
     }
 
@@ -487,12 +518,11 @@ function useDraftInputController({
     }
 
     const conversationId = uuidv4();
-    setHomeDraftId(createHomeDraftId());
-
     await api.post<{ status: string }>(`conversations/${conversationId}/messages`, {
       parts,
       folderId,
     });
+    setHomeDraftId(createHomeDraftId());
     clearDraft(draftKey);
 
     navigate(`/c/${conversationId}`);
@@ -799,6 +829,10 @@ function ConversationsPageInner() {
   React.useEffect(() => {
     setEditingSession(null);
   }, [activeId]);
+
+  React.useEffect(() => {
+    setEditingSession(null);
+  }, [homeDraftId]);
 
   const handleAssistantChange = React.useCallback(
     async (assistantId: string) => {

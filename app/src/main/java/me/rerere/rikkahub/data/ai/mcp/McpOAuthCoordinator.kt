@@ -49,8 +49,8 @@ internal class McpOAuthCoordinator(
     fun startAuthorization(config: McpServerConfig, context: Context) {
         authorizationJobs.remove(config.id)?.cancel()
         val job = appScope.launch {
-            updateStatus(config.id, McpStatus.Authorizing)
             try {
+                updateStatus(config.id, McpStatus.Authorizing)
                 authorize(config, context.applicationContext)
             } catch (e: CancellationException) {
                 throw e
@@ -60,7 +60,9 @@ internal class McpOAuthCoordinator(
             }
         }
         authorizationJobs[config.id] = job
-        job.invokeOnCompletion { authorizationJobs.remove(config.id, job) }
+        job.invokeOnCompletion {
+            authorizationJobs.remove(config.id, job)
+        }
     }
 
     fun cancelAuthorization(configId: Uuid) {
@@ -90,7 +92,7 @@ internal class McpOAuthCoordinator(
             val oauth = config.commonOptions.oauth ?: return@withLock config
             if (!oauth.enabled || oauth.refreshToken.isNullOrBlank()) return@withLock config
 
-            val expired = oauth.expiresAt > 0 &&
+            val expired = oauth.expiresAt <= 0 ||
                 System.currentTimeMillis() >= oauth.expiresAt - TOKEN_REFRESH_LEEWAY_MS
             if (!oauth.accessToken.isNullOrBlank() && !expired) return@withLock config
 
@@ -115,6 +117,8 @@ internal class McpOAuthCoordinator(
                 )
                 persistOAuthState(config.id, updated)
                 config.clone(commonOptions = config.commonOptions.copy(oauth = updated))
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
             }.getOrElse {
                 Log.w(TAG, "Token refresh failed for ${config.commonOptions.name}: ${it.message}")
                 config
@@ -129,6 +133,7 @@ internal class McpOAuthCoordinator(
         if (looksUnauthorized(error)) return true
         return runCatching { discoveryClient.discoverProtectedResource(config.serverUrl) }
             .onFailure {
+                if (it is CancellationException) throw it
                 Log.i(TAG, "OAuth probe failed for ${config.commonOptions.name}: ${it.message}")
             }
             .isSuccess

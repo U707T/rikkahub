@@ -63,7 +63,7 @@ class OpenAIMediaGenerationProvider(
         validate(request)
         request.extraParameters.forEach { (key, value) -> put(key, value) }
         put("model", model.modelId)
-        put("prompt", request.prompt)
+        request.prompt?.takeIf(String::isNotBlank)?.let { put("prompt", it) }
         request.count?.let { put("n", it) }
         resolveSize(setting, model, request.resolution)?.let { put("size", it) }
     }

@@ -95,7 +95,11 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
         val role = MessageRole.fromValueOrNull(payload["role"]?.jsonPrimitiveOrNull?.contentOrNull)
             ?: MessageRole.ASSISTANT
         val parsedContent = parseChatCompletionsContent(payload["content"])
-        val content = parsedContent.text
+        val refusal = payload["refusal"]?.jsonPrimitiveOrNull?.contentOrNull
+        val content = listOfNotNull(
+            parsedContent.text.takeIf { it.isNotEmpty() },
+            refusal?.takeIf { it.isNotBlank() },
+        ).joinToString("\n")
         val reasoning = payload["reasoning_content"]?.jsonPrimitiveOrNull?.contentOrNull
             ?: payload["reasoning"]?.jsonPrimitiveOrNull?.contentOrNull
             ?: parsedContent.reasoning
@@ -119,8 +123,8 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
                     if (imageObject["type"]?.jsonPrimitive?.contentOrNull != "image_url") return@forEach
                     val url = imageObject["image_url"]?.jsonObjectOrNull
                         ?.get("url")?.jsonPrimitive?.contentOrNull ?: return@forEach
-                    require(url.startsWith("data:image")) { "Only data uri is supported" }
-                    add(UIMessagePart.Image(url.substringAfter("data:image/png;base64,")))
+                    if (!url.startsWith("data:image")) return@forEach
+                    add(UIMessagePart.Image(url))
                 }
             },
             annotations = parseAnnotations(payload["annotations"]?.jsonArrayOrNull ?: JsonArray(emptyList())),
@@ -154,7 +158,7 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
 
     private fun parseAnnotations(array: JsonArray): List<UIMessageAnnotation> = array.mapNotNull { element ->
         val annotation = element.jsonObjectOrNull ?: return@mapNotNull null
-        val type = annotation["type"]?.jsonPrimitive?.contentOrNull ?: error("type is null")
+        val type = annotation["type"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
         when (type) {
             "url_citation" -> UIMessageAnnotation.UrlCitation(
                 title = annotation["url_citation"]?.jsonObjectOrNull
@@ -162,7 +166,7 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
                 url = annotation["url_citation"]?.jsonObjectOrNull
                     ?.get("url")?.jsonPrimitive?.contentOrNull ?: "",
             )
-            else -> error("unknown annotation type: $type")
+            else -> null
         }
     }
 
@@ -230,11 +234,18 @@ internal class ChatCompletionsStreamDecoder : StreamChunkDecoder {
                         addAll(closeText())
                         addAll(closeReasoning())
                         addAll(closeTools())
+                        val imageUrl = part.url
+                        val mimeType = imageUrl
+                            .takeIf { it.startsWith("data:image/") }
+                            ?.substringAfter("data:", "")
+                            ?.substringBefore(';', "")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "image/png"
                         val id = imageId ?: nextId(sourceId, "image").also {
                             imageId = it
-                            add(StreamChunk.ImageStart(it, metadata = part.metadata))
+                            add(StreamChunk.ImageStart(it, mimeType = mimeType, metadata = part.metadata))
                         }
-                        add(StreamChunk.ImageDelta(id, part.url.substringAfter(";base64,", part.url), part.metadata))
+                        add(StreamChunk.ImageDelta(id, imageUrl.substringAfter(";base64,", imageUrl), part.metadata))
                     }
                     else -> Unit
                 }

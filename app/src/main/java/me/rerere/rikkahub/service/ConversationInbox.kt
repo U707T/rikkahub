@@ -184,6 +184,18 @@ class ConversationInbox {
         }
     }
 
+    /** 当前这一轮结束后，未发出的插队标记恢复为普通排队消息 */
+    @Synchronized
+    fun clearSteering() {
+        val current = state.value
+        if (current.messages.none { it.steer }) return
+        mutableState.value = current.copy(
+            items = current.items.map { item ->
+                if (item is QueuedMessage && item.steer) item.copy(steer = false) else item
+            },
+        )
+    }
+
     @Synchronized
     fun remove(id: Uuid): InboxItem? {
         val removed = state.value.items.find { it.id == id } ?: return null

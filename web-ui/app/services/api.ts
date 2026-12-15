@@ -281,6 +281,10 @@ async function sse<T>(
       try {
         await handleError(error);
       } catch (handledError) {
+        if (error instanceof HTTPError && error.response.status === 401) {
+          clearWebAuthToken();
+          dispatchWebAuthRequired({ message: handledError instanceof Error ? handledError.message : "Unauthorized", code: 401 });
+        }
         callbacks.onError?.(
           handledError instanceof Error ? handledError : new Error(String(handledError)),
         );

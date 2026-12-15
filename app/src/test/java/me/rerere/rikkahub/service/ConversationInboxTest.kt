@@ -111,6 +111,20 @@ class ConversationInboxTest {
     }
 
     @Test
+    fun `finishing a turn clears stale steering flags for queued messages`() {
+        val queue = ConversationInbox()
+        queue.enqueue(text("first"))
+        queue.enqueue(text("late steer"))
+        val steerId = queue.state.value.messages.last().id
+        assertTrue(queue.steer(steerId))
+
+        queue.clearSteering()
+
+        assertEquals(text("first"), queue.nextMessage()!!.parts)
+        assertFalse(queue.state.value.messages.single().steer)
+    }
+
+    @Test
     fun `tool approval can release reply observers without removing or resuming messages`() = runBlocking {
         val queue = ConversationInbox()
         val reply = CompletableDeferred<String?>()

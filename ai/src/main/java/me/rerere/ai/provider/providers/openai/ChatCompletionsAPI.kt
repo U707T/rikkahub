@@ -729,7 +729,11 @@ class ChatCompletionsAPI(
 
         // 也许支持其他模态的输出content?
         val parsedContent = parseChatCompletionsContent(jsonObject["content"])
-        val content = parsedContent.text
+        val refusal = jsonObject["refusal"]?.jsonPrimitiveOrNull?.contentOrNull
+        val content = listOfNotNull(
+            parsedContent.text.takeIf { it.isNotEmpty() },
+            refusal?.takeIf { it.isNotBlank() },
+        ).joinToString("\n")
         val reasoning = jsonObject["reasoning_content"]?.jsonPrimitiveOrNull?.contentOrNull
             ?: jsonObject["reasoning"]?.jsonPrimitiveOrNull?.contentOrNull
             ?: parsedContent.reasoning
@@ -790,9 +794,9 @@ class ChatCompletionsAPI(
     }
 
     private fun parseAnnotations(jsonArray: JsonArray): List<UIMessageAnnotation> {
-        return jsonArray.map { element ->
+        return jsonArray.mapNotNull { element ->
             val type =
-                element.jsonObject["type"]?.jsonPrimitive?.contentOrNull ?: error("type is null")
+                element.jsonObjectOrNull?.get("type")?.jsonPrimitiveOrNull?.contentOrNull ?: return@mapNotNull null
             when (type) {
                 "url_citation" -> {
                     UIMessageAnnotation.UrlCitation(
@@ -804,7 +808,7 @@ class ChatCompletionsAPI(
                     )
                 }
 
-                else -> error("unknown annotation type: $type")
+                else -> null
             }
         }
     }

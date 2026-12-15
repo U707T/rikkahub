@@ -52,6 +52,10 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
                 textId ?: error("item_id not found"),
                 payload["delta"]?.jsonPrimitive?.contentOrNull ?: "",
             )
+            "response.refusal.delta" -> state.textDelta(
+                textId ?: error("item_id not found"),
+                payload["delta"]?.jsonPrimitive?.contentOrNull ?: "",
+            )
             "response.reasoning_summary_text.delta" -> state.reasoningDelta(
                 summaryReasoningId ?: error("item_id not found"),
                 payload["delta"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -66,12 +70,13 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
             )
             "response.content_part.added" -> {
                 val part = payload["part"]?.jsonObject ?: return emptyList()
-                if (part["type"]?.jsonPrimitive?.contentOrNull == "output_text") {
+                if (part["type"]?.jsonPrimitive?.contentOrNull in setOf("output_text", "refusal")) {
                     state.startText(textId ?: error("item_id not found"))
                 } else {
                     emptyList()
                 }
             }
+            "response.refusal.done" -> state.endText(textId ?: error("item_id not found"))
             "response.content_part.done", "response.output_text.done" ->
                 state.endText(textId ?: error("item_id not found"))
             "response.reasoning_summary_part.added" -> state.startReasoning(
