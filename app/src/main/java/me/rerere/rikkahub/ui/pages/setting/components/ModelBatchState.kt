@@ -44,7 +44,7 @@ internal fun ProviderSetting.withoutModels(ids: Set<Uuid>): ProviderSetting =
 
 /** 归属提供商详情页，不随列表项滚出屏幕丢失，也不在进程恢复时重放请求。 */
 internal class ModelBatchState {
-    private class SingleProbe(val token: Any(), val job: Job)
+    private class SingleProbe(val token: Any(), val coroutineJob: Job)
 
     var selected by mutableStateOf(emptySet<Uuid>())
         private set
@@ -130,7 +130,7 @@ internal class ModelBatchState {
         val probe = singleProbes.remove(id) ?: return
         singleProbeIds = singleProbes.keys.toSet()
         statuses[id] = ModelProbeStatus.Cancelled
-        probe.job.cancel()
+        probe.coroutineJob.cancel()
     }
 
     private fun isCurrent(id: Uuid, token: Any): Boolean = singleProbes[id]?.token === token

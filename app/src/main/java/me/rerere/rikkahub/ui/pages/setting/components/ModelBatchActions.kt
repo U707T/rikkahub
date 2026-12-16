@@ -133,8 +133,9 @@ internal fun ModelProbeButton(
             AnimatedContent(
                 targetState = probing,
                 transitionSpec = {
-                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.6f, animationSpec = tween(220))) togetherWith
-                        (fadeOut(tween(160)) + scaleOut(targetScale = 0.6f, animationSpec = tween(160)))
+                    val enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.6f, animationSpec = tween(220))
+                    val exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.6f, animationSpec = tween(160))
+                    enter togetherWith exit
                 },
                 label = "model_probe_icon",
             ) { testing ->
