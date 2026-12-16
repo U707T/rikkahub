@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -14,6 +15,7 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.data.ai.ModelProbeResult
 import me.rerere.rikkahub.data.ai.ModelProbeStatus
 import me.rerere.rikkahub.data.ai.probeModels
+import me.rerere.rikkahub.data.ai.toProbeStatus
 import java.util.Locale
 import kotlin.uuid.Uuid
 
@@ -42,10 +44,16 @@ internal fun ProviderSetting.withoutModels(ids: Set<Uuid>): ProviderSetting =
 
 /** 归属提供商详情页，不随列表项滚出屏幕丢失，也不在进程恢复时重放请求。 */
 internal class ModelBatchState {
+    private class SingleProbe(val token: Any(), val job: Job)
+
     var selected by mutableStateOf(emptySet<Uuid>())
         private set
     val selecting get() = selected.isNotEmpty()
     val statuses = mutableStateMapOf<Uuid, ModelProbeStatus>()
+    private val singleProbes = mutableMapOf<Uuid, SingleProbe>()
+    private var singleProbeIds by mutableStateOf(emptySet<Uuid>())
+    /** 正在单独测活的模型；列表项据此把测活图标切换成可取消的进行中状态。 */
+    val singleProbing: Set<Uuid> get() = singleProbeIds
     var running by mutableStateOf(false)
         private set
     var completed by mutableIntStateOf(0)
@@ -63,6 +71,7 @@ internal class ModelBatchState {
 
     fun reconcile(models: List<Model>) {
         val ids = models.mapTo(mutableSetOf()) { it.id }
+        singleProbes.keys.filterNot { it in ids }.forEach(::cancelSingle)
         if (!ids.containsAll(selected)) {
             stop()
             selected = selected.intersect(ids)
@@ -77,7 +86,54 @@ internal class ModelBatchState {
 
     fun stop() {
         job?.cancel()
+        singleProbes.keys.toList().forEach(::cancelSingle)
     }
+
+    /**
+     * 列表里的单测入口：再次点击正在进行的模型会取消它，不弹窗、不留后台请求。
+     */
+    fun toggleSingle(
+        scope: CoroutineScope,
+        model: Model,
+        probe: suspend (Model) -> Result<ModelProbeResult>,
+    ) {
+        if (running) return
+        val id = model.id
+        if (id in singleProbeIds) {
+            cancelSingle(id)
+            return
+        }
+        val token = Any()
+        statuses[id] = ModelProbeStatus.Running
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val status = probe(model).toProbeStatus()
+                if (isCurrent(id, token)) statuses[id] = status
+            } catch (e: CancellationException) {
+                if (isCurrent(id, token)) statuses[id] = ModelProbeStatus.Cancelled
+                throw e
+            } catch (e: Exception) {
+                if (isCurrent(id, token)) statuses[id] = ModelProbeStatus.Failed
+            } finally {
+                if (isCurrent(id, token)) {
+                    singleProbes.remove(id)
+                    singleProbeIds = singleProbes.keys.toSet()
+                }
+            }
+        }
+        singleProbes[id] = SingleProbe(token, job)
+        singleProbeIds = singleProbes.keys.toSet()
+        job.start()
+    }
+
+    fun cancelSingle(id: Uuid) {
+        val probe = singleProbes.remove(id) ?: return
+        singleProbeIds = singleProbes.keys.toSet()
+        statuses[id] = ModelProbeStatus.Cancelled
+        probe.job.cancel()
+    }
+
+    private fun isCurrent(id: Uuid, token: Any): Boolean = singleProbes[id]?.token === token
 
     fun start(
         scope: CoroutineScope,
@@ -85,6 +141,7 @@ internal class ModelBatchState {
         probe: suspend (Model) -> Result<ModelProbeResult>,
     ) {
         if (running || targets.isEmpty()) return
+        singleProbes.keys.toList().forEach(::cancelSingle)
         running = true
         completed = 0
         targets.forEach { statuses[it.id] = ModelProbeStatus.Queued }

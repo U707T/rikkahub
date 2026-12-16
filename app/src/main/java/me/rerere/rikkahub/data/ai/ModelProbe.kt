@@ -36,7 +36,7 @@ class ModelProbeEmptyResponseException : Exception("model probe received no stre
  *
  * 首字按第一个有内容的分片（文本、思考或工具调用）计算；流结束前没有内容时首字为 null。
  *
- * 调用方主动取消（关闭对话框、退出页面）时按取消继续抛出；只有 [timeout] 到点时才转成
+ * 调用方主动取消（再次点击测活图标、退出页面）时按取消继续抛出；只有 [timeout] 到点时才转成
  * [ModelProbeTimeoutException] 失败结果。
  */
 suspend fun probeModel(

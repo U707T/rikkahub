@@ -157,4 +157,79 @@ class ModelProbeBatchTest {
         assertFalse(batch.selecting)
         assertEquals(7, batch.statuses.values.count { it == ModelProbeStatus.Cancelled })
     }
+
+    @Test
+    fun `clicking an active single probe again cancels it instead of restarting`() = runBlocking {
+        val batch = ModelBatchState()
+        var started = 0
+        batch.toggleSingle(this, models[0]) {
+            started++
+            awaitCancellation()
+        }
+        withTimeout(2000) { while (started == 0) yield() }
+        assertEquals(ModelProbeStatus.Running, batch.statuses[models[0].id])
+        assertTrue(models[0].id in batch.singleProbing)
+
+        batch.toggleSingle(this, models[0]) { throw AssertionError("restarted an active probe") }
+
+        assertEquals(ModelProbeStatus.Cancelled, batch.statuses[models[0].id])
+        assertTrue(batch.singleProbing.isEmpty())
+        assertEquals(1, started)
+    }
+
+    @Test
+    fun `single probe stores its result and can be run again`() = runBlocking {
+        val batch = ModelBatchState()
+        var attempts = 0
+        batch.toggleSingle(this, models[0]) {
+            attempts++
+            ok
+        }
+        withTimeout(2000) { while (models[0].id in batch.singleProbing) yield() }
+        assertEquals(ModelProbeStatus.Success(621, 2380), batch.statuses[models[0].id])
+
+        batch.toggleSingle(this, models[0]) {
+            attempts++
+            Result.failure(ModelProbeEmptyResponseException())
+        }
+        withTimeout(2000) { while (models[0].id in batch.singleProbing) yield() }
+        assertEquals(ModelProbeStatus.Failed, batch.statuses[models[0].id])
+        assertEquals(2, attempts)
+    }
+
+    @Test
+    fun `starting a batch cancels individual probes first`() = runBlocking {
+        val batch = ModelBatchState()
+        val release = CompletableDeferred<Unit>()
+        batch.toggleSingle(this, models[0]) {
+            release.await()
+            ok
+        }
+        withTimeout(2000) { while (models[0].id !in batch.singleProbing) yield() }
+
+        batch.toggleAll(models)
+        batch.start(this, listOf(models[1])) { ok }
+
+        assertEquals(ModelProbeStatus.Cancelled, batch.statuses[models[0].id])
+        assertTrue(batch.singleProbing.isEmpty())
+        withTimeout(2000) { while (batch.running) yield() }
+        assertEquals(ModelProbeStatus.Success(621, 2380), batch.statuses[models[1].id])
+    }
+
+    @Test
+    fun `stop and model removal cancel in-flight single probes`() = runBlocking {
+        val batch = ModelBatchState()
+        batch.toggleSingle(this, models[0]) { awaitCancellation() }
+        withTimeout(2000) { while (models[0].id !in batch.singleProbing) yield() }
+        batch.stop()
+        assertEquals(ModelProbeStatus.Cancelled, batch.statuses[models[0].id])
+        assertTrue(batch.singleProbing.isEmpty())
+
+        batch.toggleSingle(this, models[1]) { awaitCancellation() }
+        withTimeout(2000) { while (models[1].id !in batch.singleProbing) yield() }
+        batch.reconcile(models.filterNot { it.id == models[1].id })
+        assertEquals(ModelProbeStatus.Cancelled, batch.statuses[models[1].id])
+        assertTrue(batch.singleProbing.isEmpty())
+        assertFalse(models[1].id in batch.statuses)
+    }
 }

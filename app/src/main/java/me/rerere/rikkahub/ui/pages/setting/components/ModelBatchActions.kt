@@ -1,5 +1,18 @@
 package me.rerere.rikkahub.ui.pages.setting.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -38,11 +53,13 @@ import androidx.compose.ui.unit.sp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Connect
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.StopCircle
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.ModelProbeStatus
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.extendColors
 import me.rerere.ui.components.RikkaConfirmDialog
+import me.rerere.ui.components.Tooltip
 import kotlin.uuid.Uuid
 
 internal val ModelProbeSlotWidth = 84.dp
@@ -99,6 +116,74 @@ internal fun ModelBatchActions(
     ) {
         Text(stringResource(R.string.setting_provider_page_delete_selected, selected.size))
     }
+}
+
+/**
+ * 列表里的单模型测活图标。测活中图标会切换成旋转、呼吸的停止图标，再点一次即取消。
+ */
+@Composable
+internal fun ModelProbeButton(
+    probing: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(if (probing) R.string.stop else R.string.setting_provider_page_probe)
+    Tooltip(tooltip = { Text(label) }) {
+        IconButton(onClick = onClick, modifier = modifier) {
+            AnimatedContent(
+                targetState = probing,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.6f, animationSpec = tween(220))) togetherWith
+                        (fadeOut(tween(160)) + scaleOut(targetScale = 0.6f, animationSpec = tween(160)))
+                },
+                label = "model_probe_icon",
+            ) { testing ->
+                if (testing) {
+                    ProbingIcon(label)
+                } else {
+                    Icon(
+                        imageVector = HugeIcons.Connect,
+                        contentDescription = label,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProbingIcon(contentDescription: String) {
+    val transition = rememberInfiniteTransition(label = "model_probe")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+        ),
+        label = "model_probe_rotation",
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.9f,
+        targetValue = 1.1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "model_probe_pulse",
+    )
+    Icon(
+        imageVector = HugeIcons.StopCircle,
+        contentDescription = contentDescription,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .size(20.dp)
+            .graphicsLayer {
+                rotationZ = rotation
+                scaleX = pulse
+                scaleY = pulse
+            },
+    )
 }
 
 @Composable

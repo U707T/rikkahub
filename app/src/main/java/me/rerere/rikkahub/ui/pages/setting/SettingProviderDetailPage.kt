@@ -151,7 +151,7 @@ import me.rerere.rikkahub.ui.pages.assistant.detail.CustomBodies
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomHeaders
 import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchActions
 import me.rerere.rikkahub.ui.pages.setting.components.ModelBatchState
-import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeDialog
+import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeButton
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeSettingsDialog
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbePanel
 import me.rerere.rikkahub.ui.pages.setting.components.ModelProbeSlotHeight
@@ -167,7 +167,6 @@ import me.rerere.rikkahub.utils.UiState
 import me.rerere.rikkahub.utils.formatNumber
 import me.rerere.rikkahub.utils.plus
 import me.rerere.ui.components.RikkaConfirmDialog
-import me.rerere.ui.components.Tooltip
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableItem
@@ -582,8 +581,16 @@ private fun ModelList(
                             batch = batch,
                             onDelete = { onDeleteModels(setOf(item.id)) },
                             onEdit = { editedModel ->
-                                if (editedModel != item) batch.statuses.remove(item.id)
+                                if (editedModel != item) {
+                                    batch.cancelSingle(item.id)
+                                    batch.statuses.remove(item.id)
+                                }
                                 onUpdateProvider(providerSetting.editModel(editedModel))
+                            },
+                            onProbe = {
+                                batch.toggleSingle(scope, item) { target ->
+                                    providerManager.probeConfiguredModel(providerSetting, target, globalProbe)
+                                }
                             },
                             parentProvider = providerSetting,
                             modifier = Modifier.scale(if (isDragging) 0.95f else 1f),
@@ -1356,6 +1363,7 @@ private fun ModelCard(
     modifier: Modifier = Modifier,
     onDelete: () -> Unit,
     onEdit: (Model) -> Unit,
+    onProbe: () -> Unit,
     parentProvider: ProviderSetting
 ) {
     val dialogState = useEditState<Model> {
@@ -1363,8 +1371,6 @@ private fun ModelCard(
     }
     val scope = rememberCoroutineScope()
     var showDeleteDialog by remember { mutableStateOf(false) }
-    // 打开即发请求，不随页面恢复重新测活。
-    var showProbeDialog by remember(model.id) { mutableStateOf(false) }
     var showProbeSettings by remember(model.id) { mutableStateOf(false) }
 
     if (dialogState.isEditing) {
@@ -1508,28 +1514,36 @@ private fun ModelCard(
                 // 测活区固定占位，结果出现或多选切换时模型名和标签不会横向跳动。
                 if (model.type == ModelType.CHAT) {
                     val status = batch.statuses[model.id]
-                    if (status != null) {
-                        val probeGesture = if (batch.selecting) Modifier else Modifier.combinedClickable(
-                            role = Role.Button,
-                            onClickLabel = stringResource(R.string.setting_provider_page_probe_again),
-                            onClick = { showProbeDialog = true },
-                            onLongClickLabel = stringResource(R.string.history_page_select),
-                            onLongClick = { batch.toggle(model.id) },
-                        )
-                        ModelProbePanel(status, modifier = probeGesture)
-                    } else {
-                        Box(
-                            modifier = Modifier.widthIn(min = ModelProbeSlotWidth).heightIn(min = ModelProbeSlotHeight),
-                            contentAlignment = Alignment.CenterEnd,
-                        ) {
-                            if (!batch.selecting) {
-                                val label = stringResource(R.string.setting_provider_page_probe)
-                                Tooltip(tooltip = { Text(label) }) {
-                                    IconButton(onClick = { showProbeDialog = true }) {
-                                        Icon(HugeIcons.Connect, contentDescription = label, modifier = Modifier.size(20.dp))
-                                    }
-                                }
+                    val probing = model.id in batch.singleProbing
+                    val slot = Modifier
+                        .widthIn(min = ModelProbeSlotWidth)
+                        .heightIn(min = ModelProbeSlotHeight)
+                    when {
+                        batch.selecting -> {
+                            if (status != null) {
+                                ModelProbePanel(status)
+                            } else {
+                                Box(slot)
                             }
+                        }
+
+                        probing -> Box(slot, contentAlignment = Alignment.CenterEnd) {
+                            ModelProbeButton(probing = true, onClick = onProbe)
+                        }
+
+                        status != null -> {
+                            val probeGesture = Modifier.combinedClickable(
+                                role = Role.Button,
+                                onClickLabel = stringResource(R.string.setting_provider_page_probe_again),
+                                onClick = onProbe,
+                                onLongClickLabel = stringResource(R.string.history_page_select),
+                                onLongClick = { batch.toggle(model.id) },
+                            )
+                            ModelProbePanel(status, modifier = probeGesture)
+                        }
+
+                        else -> Box(slot, contentAlignment = Alignment.CenterEnd) {
+                            ModelProbeButton(probing = false, onClick = onProbe)
                         }
                     }
                 }
@@ -1574,19 +1588,6 @@ private fun ModelCard(
                 showProbeSettings = false
             },
             onDismiss = { showProbeSettings = false },
-        )
-    }
-
-    if (showProbeDialog) {
-        ModelProbeDialog(
-            provider = parentProvider,
-            model = model,
-            onResult = { batch.statuses[model.id] = it },
-            onSettings = {
-                showProbeDialog = false
-                showProbeSettings = true
-            },
-            onDismissRequest = { showProbeDialog = false },
         )
     }
 
