@@ -225,10 +225,20 @@ class ModelProbeBatchTest {
         assertEquals(ModelProbeStatus.Cancelled, batch.statuses[models[0].id])
         assertTrue(batch.singleProbing.isEmpty())
 
-        batch.toggleSingle(this, models[1]) { awaitCancellation() }
-        withTimeout(2000) { while (models[1].id !in batch.singleProbing) yield() }
+        var started = false
+        var cancelled = false
+        batch.toggleSingle(this, models[1]) {
+            started = true
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled = true
+            }
+        }
+        withTimeout(2000) { while (!started) yield() }
         batch.reconcile(models.filterNot { it.id == models[1].id })
-        assertEquals(ModelProbeStatus.Cancelled, batch.statuses[models[1].id])
+        withTimeout(2000) { while (!cancelled) yield() }
+        assertTrue(cancelled)
         assertTrue(batch.singleProbing.isEmpty())
         assertFalse(models[1].id in batch.statuses)
     }
