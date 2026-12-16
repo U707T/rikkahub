@@ -44,7 +44,7 @@ internal fun ProviderSetting.withoutModels(ids: Set<Uuid>): ProviderSetting =
 
 /** 归属提供商详情页，不随列表项滚出屏幕丢失，也不在进程恢复时重放请求。 */
 internal class ModelBatchState {
-    private class SingleProbe(val token: Any(), val coroutineJob: Job)
+    private class SingleProbe(val token: Any, val coroutineJob: Job)
 
     var selected by mutableStateOf(emptySet<Uuid>())
         private set
