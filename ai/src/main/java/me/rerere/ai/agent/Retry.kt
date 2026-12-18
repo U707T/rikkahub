@@ -20,6 +20,11 @@ data class RetryPolicy(
     val maxRetries: Int,
     val initialDelay: Duration = 1.seconds,
     val maxDelay: Duration = 30.seconds,
+    /**
+     * 网关回源失败的等待下限：520/522/524 这类错误通常要等源站恢复，
+     * 1 秒内重试往往还是同一个结果，先多等一会儿再占用重试次数。
+     */
+    val gatewayDelay: Duration = 3.seconds,
     val exponential: Boolean = true,
     val overrides: Map<RetryError, Int> = emptyMap(),
     val retryOn: (Throwable) -> Boolean = { it is IOException },
@@ -51,7 +56,8 @@ private suspend fun RetryPolicy.nextAttempt(error: Throwable, retries: Int): Ret
     val backoff = if (exponential) initialDelay * (1 shl retries.coerceAtMost(30)) else initialDelay
     val retryAfter = (error as? HttpException)?.retryAfter ?: Duration.ZERO
     if (retryAfter > maxDelay) return null
-    return RetryAttempt(error, retries + 1, limit, maxOf(backoff.coerceAtMost(maxDelay), retryAfter))
+    val gatewayFloor = if (error.isGatewayFailure()) gatewayDelay.coerceAtMost(maxDelay) else Duration.ZERO
+    return RetryAttempt(error, retries + 1, limit, maxOf(backoff.coerceAtMost(maxDelay), retryAfter, gatewayFloor))
 }
 
 /** 只重收上游流，不把下游 UI 或存储异常当成网络故障。 */

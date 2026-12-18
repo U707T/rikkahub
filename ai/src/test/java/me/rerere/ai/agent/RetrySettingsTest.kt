@@ -39,6 +39,17 @@ class RetrySettingsTest {
     }
 
     @Test
+    fun `gateway and transient server statuses retry by default`() {
+        val policy = RetrySettings().policy()
+        for (status in listOf(408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 527, 529, 530, 599)) {
+            assertTrue("HTTP $status", policy.retryOn(HttpException("HTTP $status", status)))
+        }
+        for (status in listOf(501, 505, 506, 525, 526)) {
+            assertFalse("HTTP $status", policy.retryOn(HttpException("HTTP $status", status)))
+        }
+    }
+
+    @Test
     fun `zero disables a category and a positive override can opt into a permanent error`() = runTest {
         for ((type, error) in mapOf(
             RetryError.AUTH to HttpException("denied", 403),

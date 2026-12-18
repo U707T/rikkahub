@@ -39,6 +39,22 @@ enum class RetryError {
     }
 }
 
+/**
+ * 代理和 CDN 回源失败时返回的非标准 5xx（Cloudflare 520–527、530 等）。
+ * 这些状态表示上游暂时不可达，和 502/503 一样按暂时性故障处理。
+ */
+internal val GATEWAY_HTTP_STATUS = setOf(520, 521, 522, 523, 524, 527, 530)
+
+/** 重试也不会自愈的 5xx：501 未实现、505/506 协议不支持、525/526 源站 TLS 配置错误。 */
+private val PERMANENT_SERVER_STATUS = setOf(501, 505, 506, 525, 526)
+
+/** 默认会自动重试的 HTTP 状态：超时、限流，以及除永久性错误外的全部 5xx。 */
+internal val RETRYABLE_HTTP_STATUS = ((500..599).toSet() - PERMANENT_SERVER_STATUS) + setOf(408, 429)
+
+/** 网关回源失败：错误来自中间代理，源站恢复后重试才可能成功。 */
+internal fun Throwable.isGatewayFailure(): Boolean =
+    this is HttpException && statusCode?.let { it in GATEWAY_HTTP_STATUS } == true
+
 @Serializable
 data class RetrySettings(
     val allErrors: Boolean = false,
@@ -62,7 +78,7 @@ data class RetrySettings(
                     connectionOnly -> error is UnknownHostException || error is ConnectException || error is NoRouteToHostException
                     error is HttpException && (error.retryAfter ?: Duration.ZERO) > ceiling -> false
                     allErrors || RetryError.of(error) in overrides -> true
-                    error is HttpException -> error.statusCode in setOf(408, 429, 500, 502, 503, 504, 529)
+                    error is HttpException -> error.statusCode?.let { it in RETRYABLE_HTTP_STATUS } == true
                     else -> RetryError.of(error) in setOf(RetryError.NETWORK, RetryError.TIMEOUT)
                 }
             },

@@ -3,8 +3,11 @@ package me.rerere.ai.agent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import me.rerere.ai.util.HttpException
 import me.rerere.ai.util.modelHttpError
 import me.rerere.ai.util.modelStreamFailure
+import me.rerere.ai.util.parseErrorDetail
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -45,7 +48,7 @@ class ModelHttpRetryTest {
 
     @Test
     fun `empty and non JSON failures still carry the HTTP status`() {
-        for (status in listOf(408, 429, 500, 502, 503, 504, 529)) {
+        for (status in listOf(408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 527, 529, 530)) {
             for (body in listOf("", "<html>error</html>")) {
                 val error = modelStreamFailure(null, response(status, body))
                 assertEquals("HTTP $status", error.message)
@@ -64,6 +67,37 @@ class ModelHttpRetryTest {
         }
         assertFalse(RetryPolicy.NETWORK.retryOn(response(429, retryAfter = "60").modelHttpError()))
         assertFalse(RetryPolicy.NETWORK.retryOn(SSLPeerUnverifiedException("certificate")))
+    }
+
+    @Test
+    fun `permanent server and TLS gateway statuses are not retried`() {
+        for (status in listOf(501, 505, 506, 525, 526)) {
+            assertFalse(RetryPolicy.NETWORK.retryOn(HttpException("HTTP $status", status)))
+        }
+    }
+
+    @Test
+    fun `in-stream error codes are retried like HTTP statuses`() {
+        val error = Json.parseToJsonElement("""{"error":{"code":520,"message":"origin down"}}""").parseErrorDetail()
+
+        assertEquals(520, error.statusCode)
+        assertEquals("origin down", error.message)
+        assertTrue(RetryPolicy.NETWORK.retryOn(error))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `gateway failures wait longer before spending the retry budget`() = runTest {
+        val delays = mutableListOf<Long>()
+        val error = runCatching {
+            withRetry(RetryPolicy.NETWORK, onRetry = { delays += it.delay.inWholeSeconds }) {
+                throw HttpException("HTTP 520", 520)
+            }
+        }.exceptionOrNull()
+
+        assertTrue(error is HttpException)
+        assertEquals(listOf(3L, 3L, 4L), delays)
+        assertEquals(10_000L, currentTime)
     }
 
     @Test

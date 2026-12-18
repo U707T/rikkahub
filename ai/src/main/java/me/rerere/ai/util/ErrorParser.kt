@@ -45,41 +45,45 @@ internal fun modelStreamFailure(cause: Throwable?, response: Response?): Throwab
     else -> IllegalStateException("Model stream failed")
 }
 
-fun JsonElement.parseErrorDetail(): HttpException {
-    return when (this) {
-        is JsonObject -> {
-            // 尝试获取常见的错误字段
-            val errorFields = listOf("error", "detail", "message", "description")
+private val ERROR_DETAIL_FIELDS = listOf("error", "detail", "message", "description")
+private val ERROR_STATUS_FIELDS = listOf("code", "statusCode", "status")
 
-            // 查找第一个存在的错误字段
-            val foundField = errorFields.firstOrNull { this[it] != null }
+fun JsonElement.parseErrorDetail(): HttpException = parseErrorDetail(inheritedStatus = null)
 
-            if (foundField != null) {
-                // 递归解析找到的字段值
-                this[foundField]!!.parseErrorDetail()
-            } else {
-                // 如果没有找到任何错误字段，序列化整个对象
-                HttpException(Json.encodeToString(JsonElement.serializer(), this))
-            }
-        }
-
-        is JsonArray -> {
-            if (this.isEmpty()) {
-                HttpException("Unknown error: Empty JSON array")
-            } else {
-                // 递归解析数组的第一个元素
-                this.first().parseErrorDetail()
-            }
-        }
-
-        is JsonPrimitive -> {
-            // 对于基本类型，直接使用其内容
-            HttpException(this.jsonPrimitive.content)
-        }
-
-        else -> {
-            // 其他情况，序列化整个元素
-            HttpException(Json.encodeToString(JsonElement.serializer(), this))
+private fun JsonElement.parseErrorDetail(inheritedStatus: Int?): HttpException = when (this) {
+    is JsonObject -> {
+        // 错误码可能和 message 平级，也可能只出现在外层；内层能识别时优先内层
+        val status = httpStatusOf(this) ?: inheritedStatus
+        val foundField = ERROR_DETAIL_FIELDS.firstOrNull { this[it] != null }
+        if (foundField != null) {
+            this.getValue(foundField).parseErrorDetail(status)
+        } else {
+            HttpException(Json.encodeToString(JsonElement.serializer(), this), status)
         }
     }
+
+    is JsonArray -> {
+        if (this.isEmpty()) {
+            HttpException("Unknown error: Empty JSON array", inheritedStatus)
+        } else {
+            this.first().parseErrorDetail(inheritedStatus)
+        }
+    }
+
+    is JsonPrimitive -> {
+        HttpException(this.jsonPrimitive.content, inheritedStatus)
+    }
+
+    else -> {
+        HttpException(Json.encodeToString(JsonElement.serializer(), this), inheritedStatus)
+    }
+}
+
+/** 只把 1xx–5xx 的数字当作 HTTP 状态；1211 这类业务错误码仍保留为普通错误。 */
+private fun httpStatusOf(element: JsonObject): Int? {
+    for (field in ERROR_STATUS_FIELDS) {
+        val code = (element[field] as? JsonPrimitive)?.content?.toIntOrNull() ?: continue
+        if (code in 100..599) return code
+    }
+    return null
 }

@@ -24,6 +24,7 @@ import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.ai.util.HttpException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,6 +32,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 
 class AgentLoopTest {
     private val model = Model(modelId = "test-model")
@@ -484,6 +486,23 @@ class AgentLoopTest {
         val finished = events.finished()
         assertEquals(listOf("full"), finished.message.texts())
         assertEquals(setOf(finished.message.id), events.messageIds())
+        assertEquals(2, provider.requests.size)
+    }
+
+    @Test
+    fun `gateway failures retry the step instead of failing the reply`() = runTest {
+        provider.stream { throw HttpException("HTTP 520", 520) }
+        provider.stream {
+            text("recovered")
+            finish()
+        }
+
+        val events = runToEnd(request(retry = RetryPolicy.NETWORK))
+
+        val retrying = events.filterIsInstance<AgentEvent.Retrying>().single()
+        assertEquals(520, (retrying.attempt.cause as HttpException).statusCode)
+        assertEquals(3.seconds, retrying.attempt.delay)
+        assertEquals(listOf("recovered"), events.finished().message.texts())
         assertEquals(2, provider.requests.size)
     }
 
