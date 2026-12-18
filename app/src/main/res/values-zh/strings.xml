@@ -2029,4 +2029,6 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="setting_provider_page_probe_first_label">首字</string>
   <string name="setting_provider_page_probe_total_label">耗时</string>
   <string name="safe_mode_report_hint">可以复制下方的报错信息，报告给作者。</string>
+  <string name="setting_page_preferences_network_force_http1">强制使用 HTTP/1.1</string>
+  <string name="setting_page_preferences_network_force_http1_desc">部分代理环境下长对话请求报 \"stream was reset\" 时可尝试开启，重启应用后生效</string>
 </resources>

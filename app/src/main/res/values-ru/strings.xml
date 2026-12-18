@@ -1968,4 +1968,6 @@
   <string name="error_card_copy_message">Копировать сообщение об ошибке</string>
   <string name="setting_provider_page_probe_again">Проверить ещё раз</string>
   <string name="safe_mode_report_hint">Вы можете скопировать детали ошибки ниже и сообщить о них разработчику.</string>
+  <string name="setting_page_preferences_network_force_http1">Принудительно использовать HTTP/1.1</string>
+  <string name="setting_page_preferences_network_force_http1_desc">Попробуйте включить эту опцию, если длинные диалоги завершаются ошибкой \"stream was reset\" при использовании некоторых прокси. Вступает в силу после перезапуска приложения.</string>
 </resources>

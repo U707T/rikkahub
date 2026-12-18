@@ -2028,4 +2028,6 @@
   <string name="setting_provider_page_probe_first_label">First</string>
   <string name="setting_provider_page_probe_total_label">Total</string>
   <string name="safe_mode_report_hint">You can copy the error details below and report them to the developer.</string>
+  <string name="setting_page_preferences_network_force_http1">Force HTTP/1.1</string>
+  <string name="setting_page_preferences_network_force_http1_desc">Try enabling this if long conversations fail with \"stream was reset\" behind some proxies. Takes effect after restarting the app.</string>
 </resources>
