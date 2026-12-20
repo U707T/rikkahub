@@ -2027,4 +2027,5 @@
   <string name="setting_provider_page_probe_total_s">Total %1$.2f s</string>
   <string name="setting_provider_page_probe_first_label">First</string>
   <string name="setting_provider_page_probe_total_label">Total</string>
+  <string name="safe_mode_report_hint">You can copy the error details below and report them to the developer.</string>
 </resources>

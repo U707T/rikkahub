@@ -1967,4 +1967,5 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="setting_provider_page_remove_provider_override">プロバイダーのオーバーライドを削除</string>
   <string name="error_card_copy_message">エラーメッセージをコピー</string>
   <string name="setting_provider_page_probe_again">再テスト</string>
+  <string name="safe_mode_report_hint">以下のエラー詳細をコピーして、開発者に報告できます。</string>
 </resources>

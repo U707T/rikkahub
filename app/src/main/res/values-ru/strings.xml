@@ -1967,4 +1967,5 @@
   <string name="setting_provider_page_remove_provider_override">Удалить переопределение провайдера</string>
   <string name="error_card_copy_message">Копировать сообщение об ошибке</string>
   <string name="setting_provider_page_probe_again">Проверить ещё раз</string>
+  <string name="safe_mode_report_hint">Вы можете скопировать детали ошибки ниже и сообщить о них разработчику.</string>
 </resources>

@@ -2028,4 +2028,5 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="setting_provider_page_probe_total_s">完整 %1$.2f 秒</string>
   <string name="setting_provider_page_probe_first_label">首字</string>
   <string name="setting_provider_page_probe_total_label">耗时</string>
+  <string name="safe_mode_report_hint">可以复制下方的报错信息，报告给作者。</string>
 </resources>
