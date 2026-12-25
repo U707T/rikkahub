@@ -57,7 +57,13 @@ internal fun Throwable.isGatewayFailure(): Boolean =
 
 @Serializable
 data class RetrySettings(
+    /** 兼容旧的开关；新设置请用 [allErrorsRetries]。 */
     val allErrors: Boolean = false,
+    /**
+     * 对所有请求错误的重试次数。0 关闭（只重试暂时性故障）；
+     * 1–20 会让包括鉴权失败、参数错误在内的所有请求错误都重试这么多次。
+     */
+    val allErrorsRetries: Int = 0,
     val maxRetries: Int = 3,
     val initialDelaySeconds: Int = 1,
     val maxDelaySeconds: Int = 30,
@@ -66,18 +72,24 @@ data class RetrySettings(
 ) {
     fun policy(connectionOnly: Boolean = false): RetryPolicy {
         val ceiling = maxDelaySeconds.coerceIn(1, MAX_DELAY).seconds
+        val allErrorsLimit = allErrorsRetries.coerceIn(0, MAX_RETRIES)
+        // 所有错误统一次数时，用它覆盖每个错误类型的默认上限；单独的类型设置优先
+        val limits = buildMap {
+            if (allErrorsLimit > 0) RetryError.entries.forEach { put(it, allErrorsLimit) }
+            putAll(overrides)
+        }.mapValues { it.value.coerceIn(0, MAX_RETRIES) }
         return RetryPolicy(
             maxRetries = maxRetries.coerceIn(0, MAX_RETRIES),
             initialDelay = initialDelaySeconds.coerceIn(1, MAX_DELAY).seconds.coerceAtMost(ceiling),
             maxDelay = ceiling,
             exponential = exponential,
-            overrides = overrides.mapValues { it.value.coerceIn(0, MAX_RETRIES) },
+            overrides = limits,
             retryOn = { error ->
                 when {
                     error !is Exception || error is CancellationException || error is StreamChunkHandlingException -> false
                     connectionOnly -> error is UnknownHostException || error is ConnectException || error is NoRouteToHostException
                     error is HttpException && (error.retryAfter ?: Duration.ZERO) > ceiling -> false
-                    allErrors || RetryError.of(error) in overrides -> true
+                    allErrors || allErrorsLimit > 0 || RetryError.of(error) in overrides -> true
                     error is HttpException -> error.statusCode?.let { it in RETRYABLE_HTTP_STATUS } == true
                     else -> RetryError.of(error) in setOf(RetryError.NETWORK, RetryError.TIMEOUT)
                 }

@@ -29,7 +29,15 @@ import me.rerere.rikkahub.ui.components.ui.switchItem
 
 @Composable
 internal fun RetrySettingsDialog(settings: RetrySettings, onSave: (RetrySettings) -> Unit, onDismiss: () -> Unit) {
-    var allErrors by remember { mutableStateOf(settings.allErrors) }
+    var allCount by remember {
+        mutableStateOf(
+            (if (settings.allErrors && settings.allErrorsRetries == 0) {
+                settings.maxRetries
+            } else {
+                settings.allErrorsRetries
+            }).toString(),
+        )
+    }
     var exponential by remember { mutableStateOf(settings.exponential) }
     var count by remember { mutableStateOf(settings.maxRetries.toString()) }
     var initial by remember { mutableStateOf(settings.initialDelaySeconds.toString()) }
@@ -37,10 +45,12 @@ internal fun RetrySettingsDialog(settings: RetrySettings, onSave: (RetrySettings
     var overrides by remember { mutableStateOf(settings.overrides.mapValues { it.value.toString() }) }
     val counts = 0..RetrySettings.MAX_RETRIES
     val seconds = 1..RetrySettings.MAX_DELAY
+    val validAll = allCount.toIntOrNull() in counts
     val validCount = count.toIntOrNull() in counts
     val validInitial = initial.toIntOrNull() in seconds
     val validCeiling = ceiling.toIntOrNull() in (initial.toIntOrNull() ?: 1)..seconds.last
-    val valid = validCount && validInitial && validCeiling && overrides.values.all { it.toIntOrNull() in counts }
+    val valid = validAll && validCount && validInitial && validCeiling &&
+        overrides.values.all { it.toIntOrNull() in counts }
 
     AlertDialog(
         modifier = Modifier.imePadding(),
@@ -51,13 +61,13 @@ internal fun RetrySettingsDialog(settings: RetrySettings, onSave: (RetrySettings
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                RetryNumber(
+                    label = stringResource(R.string.setting_retry_all_count),
+                    value = allCount,
+                    invalid = !validAll,
+                    supportingText = stringResource(R.string.setting_retry_all_count_desc),
+                ) { allCount = it }
                 CardGroup {
-                    switchItem(
-                        checked = allErrors,
-                        onCheckedChange = { allErrors = it },
-                        headlineContent = { Text(stringResource(R.string.setting_retry_all)) },
-                        supportingContent = { Text(stringResource(R.string.setting_retry_all_desc)) },
-                    )
                     switchItem(
                         checked = exponential,
                         onCheckedChange = { exponential = it },
@@ -77,7 +87,7 @@ internal fun RetrySettingsDialog(settings: RetrySettings, onSave: (RetrySettings
                 }
                 TextButton(onClick = {
                     val defaults = RetrySettings()
-                    allErrors = defaults.allErrors
+                    allCount = defaults.allErrorsRetries.toString()
                     exponential = defaults.exponential
                     count = defaults.maxRetries.toString()
                     initial = defaults.initialDelaySeconds.toString()
@@ -89,7 +99,8 @@ internal fun RetrySettingsDialog(settings: RetrySettings, onSave: (RetrySettings
         confirmButton = {
             TextButton(enabled = valid, onClick = {
                 onSave(RetrySettings(
-                    allErrors = allErrors,
+                    allErrors = allCount.toInt() > 0,
+                    allErrorsRetries = allCount.toInt(),
                     maxRetries = count.toInt(),
                     initialDelaySeconds = initial.toInt(),
                     maxDelaySeconds = ceiling.toInt(),
@@ -103,12 +114,19 @@ internal fun RetrySettingsDialog(settings: RetrySettings, onSave: (RetrySettings
 }
 
 @Composable
-private fun RetryNumber(label: String, value: String, invalid: Boolean, onChange: (String) -> Unit) {
+private fun RetryNumber(
+    label: String,
+    value: String,
+    invalid: Boolean,
+    supportingText: String? = null,
+    onChange: (String) -> Unit,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) onChange(it) },
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
+        supportingText = supportingText?.let { { Text(it) } },
         isError = invalid,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

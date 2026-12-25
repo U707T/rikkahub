@@ -39,6 +39,37 @@ class RetrySettingsTest {
     }
 
     @Test
+    fun `all errors retry count applies to every error unless overridden`() = runTest {
+        for ((type, error) in mapOf(
+            RetryError.AUTH to HttpException("denied", 403),
+            RetryError.CLIENT to HttpException("bad", 422),
+            RetryError.SERVER to HttpException("server", 501),
+            RetryError.NETWORK to ConnectException(),
+            RetryError.TIMEOUT to SocketTimeoutException(),
+            RetryError.RATE_LIMIT to HttpException("busy", 429),
+            RetryError.EMPTY to EmptyModelResponseException(),
+            RetryError.OTHER to IllegalStateException(),
+        )) {
+            var calls = 0
+            val settings = RetrySettings(allErrorsRetries = 2)
+            val failure = runCatching {
+                withRetry(settings.policy()) { calls++; throw error }
+            }.exceptionOrNull()
+            assertEquals("$type", error, failure)
+            assertEquals("$type", 3, calls)
+        }
+        assertFalse(RetrySettings().policy().retryOn(HttpException("denied", 403)))
+        var calls = 0
+        runCatching {
+            withRetry(RetrySettings(allErrorsRetries = 2, overrides = mapOf(RetryError.AUTH to 1)).policy()) {
+                calls++
+                throw HttpException("denied", 403)
+            }
+        }
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun `gateway and transient server statuses retry by default`() {
         val policy = RetrySettings().policy()
         for (status in listOf(408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 527, 529, 530, 599)) {

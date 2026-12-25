@@ -326,7 +326,23 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
                         headlineContent = { Text(stringResource(R.string.setting_retry_rules)) },
                         supportingContent = {
                             val rules = settings.networkSetting.retrySettings
-                            Text(stringResource(R.string.setting_retry_summary, rules.maxRetries, rules.initialDelaySeconds))
+                            Column {
+                                Text(
+                                    stringResource(
+                                        R.string.setting_retry_summary,
+                                        rules.maxRetries,
+                                        rules.initialDelaySeconds,
+                                    ),
+                                )
+                                val allCount = if (rules.allErrors && rules.allErrorsRetries == 0) {
+                                    rules.maxRetries
+                                } else {
+                                    rules.allErrorsRetries
+                                }
+                                if (allCount > 0) {
+                                    Text(stringResource(R.string.setting_retry_summary_all, allCount))
+                                }
+                            }
                         },
                         trailingContent = { Icon(HugeIcons.ArrowRight01, null) },
                     )

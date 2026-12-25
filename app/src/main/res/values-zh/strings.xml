@@ -1987,6 +1987,9 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="setting_provider_page_probe_again">再测一次</string>
   <string name="setting_retry_rules">重试规则</string>
   <string name="setting_retry_summary">默认重试 %1$d 次 · 首次等待 %2$d 秒</string>
+  <string name="setting_retry_summary_all">所有错误重试 %1$d 次</string>
+  <string name="setting_retry_all_count">所有错误重试次数（0–20）</string>
+  <string name="setting_retry_all_count_desc">0 关闭，只重试临时故障；1–20 时包括鉴权失败、参数错误在内的所有请求错误都重试这么多次。下方按错误类型的设置优先。</string>
   <string name="setting_retry_all">所有请求错误</string>
   <string name="setting_retry_all_desc">开启后包括鉴权失败和参数错误，可能重复计费。关闭时默认只重试临时故障。</string>
   <string name="setting_retry_exponential">每次重试等待时间翻倍</string>
