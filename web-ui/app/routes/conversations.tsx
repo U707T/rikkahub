@@ -192,7 +192,7 @@ function toEditDraft(message: MessageDto): EditDraft | null {
       ? message.parts[textPartIndex].text
       : "";
 
-  const attachments = message.parts.flatMap((part, index) => {
+  const attachments: UIMessagePart[] = message.parts.flatMap<UIMessagePart>((part, index) => {
     if (part.type === "notice" && part.userParts?.length) {
       return part.userParts.filter(isAttachmentPart).map((userPart, userIndex) => ({
         ...userPart,
@@ -290,7 +290,7 @@ function buildEditedParts(session: EditingSession, draftParts: UIMessagePart[]):
     }
 
     if (part.type === "notice" && part.userParts?.length) {
-      const userParts = part.userParts.flatMap((userPart, userIndex) => {
+      const userParts: UIMessagePart[] = part.userParts.flatMap<UIMessagePart>((userPart, userIndex) => {
         if (!isAttachmentPart(userPart)) return [userPart];
         return retainedAttachmentIndexes.has(`${index}:${userIndex}`) ? [userPart] : [];
       });
