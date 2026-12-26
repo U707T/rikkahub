@@ -94,7 +94,7 @@ class ModelHttpRetryTest {
         ).modelHttpError()
 
         assertEquals(429, error.statusCode)
-        assertEquals("Retry shortly.", error.message)
+        assertEquals("HTTP 429: Retry shortly.", error.message)
         assertEquals("openrouter_admission_control", error.limitSource)
     }
 
