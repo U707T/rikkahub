@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.rerere.ai.util.HttpException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,6 +69,53 @@ class RetryTest {
             }
         }.isFailure)
         assertEquals(2, calls)
+    }
+
+    @Test
+    fun `openrouter admission timeouts wait at least five fifteen and thirty seconds`() = runTest {
+        val delays = mutableListOf<Duration>()
+
+        val error = runCatching {
+            withRetry(RetryPolicy.NETWORK, onRetry = { delays += it.delay }) { throw admissionTimeout() }
+        }.exceptionOrNull()
+
+        assertTrue(error is HttpException)
+        assertEquals(listOf(5.seconds, 15.seconds, 30.seconds), delays)
+    }
+
+    @Test
+    fun `openrouter admission retry after is preferred and capped at a minute`() = runTest {
+        val delays = mutableListOf<Duration>()
+        val waits = mutableListOf(12.seconds, 600.seconds)
+
+        withRetry(RetryPolicy.NETWORK, onRetry = { delays += it.delay }) {
+            waits.removeFirstOrNull()?.let { throw admissionTimeout(retryAfter = it) }
+        }
+
+        assertEquals(listOf(12.seconds, 60.seconds), delays)
+    }
+
+    @Test
+    fun `other rate limits keep the normal retry ceiling`() = runTest {
+        // 普通 429 等待 60s 超过默认 30s 上限，不重试；其他 limit_source 的 429 仍按本地默认规则重试
+        var calls = 0
+        val error = runCatching {
+            withRetry(RetryPolicy.NETWORK) {
+                calls++
+                throw HttpException("busy", statusCode = 429, retryAfter = 60.seconds)
+            }
+        }.exceptionOrNull()
+        assertEquals(1, calls)
+        assertTrue(error is HttpException)
+
+        calls = 0
+        runCatching {
+            withRetry(RetryPolicy.NETWORK) {
+                calls++
+                throw HttpException("in flight", statusCode = 429, limitSource = "openrouter_in_flight_budget")
+            }
+        }
+        assertTrue("ordinary 429 with a different limit source is retried by the default status rule", calls > 1)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -163,4 +211,11 @@ class RetryTest {
         assertTrue(job.isCancelled)
         assertEquals(1, calls)
     }
+
+    private fun admissionTimeout(retryAfter: Duration? = null) = HttpException(
+        message = "could not verify available credits",
+        statusCode = 429,
+        retryAfter = retryAfter,
+        limitSource = "openrouter_admission_control",
+    )
 }

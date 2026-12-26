@@ -88,6 +88,8 @@ data class RetrySettings(
                 when {
                     error !is Exception || error is CancellationException || error is StreamChunkHandlingException -> false
                     connectionOnly -> error is UnknownHostException || error is ConnectException || error is NoRouteToHostException
+                    // OpenRouter 的准入 429 只在请求发出前拒绝，按它的恢复节奏等待，不受普通延迟上限影响
+                    error.isAdmissionTimeout() -> true
                     error is HttpException && (error.retryAfter ?: Duration.ZERO) > ceiling -> false
                     allErrors || allErrorsLimit > 0 || RetryError.of(error) in overrides -> true
                     error is HttpException -> error.statusCode?.let { it in RETRYABLE_HTTP_STATUS } == true

@@ -1,5 +1,6 @@
 package me.rerere.ai.agent
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -85,6 +86,18 @@ class ModelHttpRetryTest {
         assertTrue(RetryPolicy.NETWORK.retryOn(error))
     }
 
+    @Test
+    fun `openrouter admission metadata survives response parsing`() {
+        val error = response(
+            429,
+            """{"error":{"message":"Retry shortly.","code":429,"metadata":{"limit_source":"openrouter_admission_control"}}}""",
+        ).modelHttpError()
+
+        assertEquals(429, error.statusCode)
+        assertEquals("Retry shortly.", error.message)
+        assertEquals("openrouter_admission_control", error.limitSource)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `gateway failures wait longer before spending the retry budget`() = runTest {
@@ -105,5 +118,18 @@ class ModelHttpRetryTest {
         val failure = IOException("lost connection")
         response(200).use { assertSame(failure, modelStreamFailure(failure, it)) }
         assertTrue(modelStreamFailure(null, null) is IllegalStateException)
+    }
+
+    @Test
+    fun `failed stream response keeps its status unless generation was cancelled`() {
+        val failure = IOException("connection reset")
+        val error = response(429, """{"error":{"message":"busy"}}""").use {
+            modelStreamFailure(failure, it)
+        }
+        assertTrue(error is HttpException)
+        assertEquals(429, (error as HttpException).statusCode)
+
+        val cancelled = CancellationException("stopped")
+        response(429).use { assertSame(cancelled, modelStreamFailure(cancelled, it)) }
     }
 }

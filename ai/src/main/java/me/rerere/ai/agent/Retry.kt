@@ -11,6 +11,18 @@ import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private const val OPENROUTER_ADMISSION_CONTROL = "openrouter_admission_control"
+private val AdmissionRetryDelays = listOf(5.seconds, 15.seconds, 30.seconds)
+private val MaxAdmissionRetryAfter = 60.seconds
+
+/**
+ * OpenRouter 没能及时核实余额时会直接返回 429，请求还没有转发给模型 (#2477)。
+ *
+ * 只认这一种 429：上游限速、免费额度用完等由普通的限流策略处理。
+ */
+fun Throwable.isAdmissionTimeout(): Boolean =
+    this is HttpException && statusCode == 429 && limitSource == OPENROUTER_ADMISSION_CONTROL
+
 /**
  * 各类错误共用一次请求的重试计数，切换错误类型不会重置计数。
  *
@@ -55,9 +67,16 @@ private suspend fun RetryPolicy.nextAttempt(error: Throwable, retries: Int): Ret
     if (error is CancellationException || retries >= limit || !retryOn(error)) return null
     val backoff = if (exponential) initialDelay * (1 shl retries.coerceAtMost(30)) else initialDelay
     val retryAfter = (error as? HttpException)?.retryAfter ?: Duration.ZERO
-    if (retryAfter > maxDelay) return null
+    val admission = error.isAdmissionTimeout()
+    if (!admission && retryAfter > maxDelay) return null
     val gatewayFloor = if (error.isGatewayFailure()) gatewayDelay.coerceAtMost(maxDelay) else Duration.ZERO
-    return RetryAttempt(error, retries + 1, limit, maxOf(backoff.coerceAtMost(maxDelay), retryAfter, gatewayFloor))
+    val wait = if (admission) {
+        retryAfter.takeIf { it > Duration.ZERO }?.coerceAtMost(MaxAdmissionRetryAfter)
+            ?: AdmissionRetryDelays[retries.coerceAtMost(AdmissionRetryDelays.lastIndex)]
+    } else {
+        maxOf(backoff.coerceAtMost(maxDelay), retryAfter, gatewayFloor)
+    }
+    return RetryAttempt(error, retries + 1, limit, wait)
 }
 
 /** 只重收上游流，不把下游 UI 或存储异常当成网络故障。 */

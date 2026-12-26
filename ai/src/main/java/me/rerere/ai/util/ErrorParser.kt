@@ -1,10 +1,12 @@
 package me.rerere.ai.util
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Response
 import kotlin.time.Duration
@@ -15,17 +17,25 @@ class HttpException(
     message: String,
     val statusCode: Int? = null,
     val retryAfter: Duration? = null,
+    /** OpenRouter 在 error.metadata.limit_source 里给出的限制来源 */
+    val limitSource: String? = null,
 ) : RuntimeException(message)
 
 internal fun Response.modelHttpError(): HttpException {
     val retryAfter = header("Retry-After")?.trim()?.toLongOrNull()?.coerceAtLeast(0)?.seconds
         ?: headers.getDate("Retry-After")?.let { (it.time - System.currentTimeMillis()).coerceAtLeast(0).milliseconds }
+    var limitSource: String? = null
     // Keep the status even if a gateway sends HTML, an empty body or a broken stream.
     val detail = try {
         use {
             val body = it.peekBody(16 * 1024L).string().trimStart()
             if (body.startsWith('{') || body.startsWith('[')) {
-                Json.parseToJsonElement(body).parseErrorDetail().message
+                val element = Json.parseToJsonElement(body)
+                limitSource = ((element as? JsonObject)?.get("error") as? JsonObject)
+                    ?.get("metadata")
+                    ?.let { metadata -> (metadata as? JsonObject)?.get("limit_source") as? JsonPrimitive }
+                    ?.contentOrNull
+                element.parseErrorDetail().message
             } else {
                 null
             }
@@ -36,12 +46,13 @@ internal fun Response.modelHttpError(): HttpException {
         null
     }
     val message = if (detail.isNullOrBlank()) "HTTP $code" else "HTTP $code: $detail"
-    return HttpException(message, code, retryAfter)
+    return HttpException(message, code, retryAfter, limitSource)
 }
 
 internal fun modelStreamFailure(cause: Throwable?, response: Response?): Throwable = when {
-    cause != null -> cause
+    cause is CancellationException -> cause
     response != null && !response.isSuccessful -> response.modelHttpError()
+    cause != null -> cause
     else -> IllegalStateException("Model stream failed")
 }
 

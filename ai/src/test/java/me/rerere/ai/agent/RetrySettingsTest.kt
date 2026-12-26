@@ -130,4 +130,38 @@ class RetrySettingsTest {
             assertEquals(if (exponential) listOf(3L, 4L, 5L) else listOf(3L, 2L, 2L), attempts.map { it.delay.inWholeSeconds })
         }
     }
+
+    @Test
+    fun `openrouter admission timeouts wait longer before retrying`() = runTest {
+        val delays = mutableListOf<Long>()
+        val error = runCatching {
+            withRetry(RetrySettings().policy(), onRetry = { delays += it.delay.inWholeSeconds }) {
+                throw HttpException("admission", 429, limitSource = "openrouter_admission_control")
+            }
+        }.exceptionOrNull()
+
+        assertTrue(error is HttpException)
+        assertEquals(listOf(5L, 15L, 30L), delays)
+    }
+
+    @Test
+    fun `openrouter admission retry after is capped at one minute`() = runTest {
+        var calls = 0
+        val delays = mutableListOf<Long>()
+        val error = runCatching {
+            withRetry(RetrySettings(maxRetries = 1).policy(), onRetry = { delays += it.delay.inWholeSeconds }) {
+                calls++
+                throw HttpException(
+                    "admission",
+                    429,
+                    retryAfter = 120.seconds,
+                    limitSource = "openrouter_admission_control",
+                )
+            }
+        }.exceptionOrNull()
+
+        assertTrue(error is HttpException)
+        assertEquals(2, calls)
+        assertEquals(listOf(60L), delays)
+    }
 }
